@@ -8,6 +8,7 @@ use strata_db::legacy::{self, LegacyImportReport};
 use strata_db::{Database, DbError, OpenReport};
 
 /// Name of the folder, inside the roaming app-data folder, that every Strata app shares.
+#[cfg_attr(mobile, allow(dead_code))]
 pub const SHARED_FOLDER: &str = "Strata";
 
 /// How old the newest automatic backup may be before start-up takes a new one.
@@ -49,12 +50,32 @@ pub struct Locations {
     pub legacy_root: Option<PathBuf>,
 }
 
+// The computer's locations are unused in the phone build.
+#[cfg_attr(mobile, allow(dead_code))]
 impl Locations {
     /// `%APPDATA%\Strata`, with old data looked for in `%APPDATA%\StrataField`.
     pub fn standard(roaming_app_data: &Path) -> Self {
         Self {
             data_dir: roaming_app_data.join(SHARED_FOLDER),
             legacy_root: Some(roaming_app_data.to_path_buf()),
+        }
+    }
+
+    /// Where this copy of the app keeps its data. On the computer: %APPDATA% (roaming), where the
+    /// shared database lives in %APPDATA%\Strata and the older Electron app's data (if any) in
+    /// %APPDATA%\StrataField. On the phone: the app's own data folder, with no older data to bring over.
+    pub fn for_platform<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<Self> {
+        use tauri::Manager;
+        #[cfg(desktop)]
+        {
+            Ok(Self::from_env_or(&app.path().data_dir()?))
+        }
+        #[cfg(mobile)]
+        {
+            Ok(Self {
+                data_dir: app.path().app_data_dir()?,
+                legacy_root: None,
+            })
         }
     }
 
@@ -143,4 +164,17 @@ pub fn automatic_backup_if_due(db: &Database) -> Result<Option<String>, DbError>
         db.with(|c| backup::create(c, &db.backups_dir(), BackupReason::Automatic))?
             .file_name,
     ))
+}
+
+#[cfg(test)]
+mod location_tests {
+    use super::*;
+
+    #[test]
+    fn standard_locations_are_unchanged_on_desktop() {
+        let roaming = Path::new("C:/Users/x/AppData/Roaming");
+        let l = Locations::standard(roaming);
+        assert_eq!(l.data_dir, roaming.join("Strata"));
+        assert_eq!(l.legacy_root.as_deref(), Some(roaming));
+    }
 }

@@ -149,7 +149,7 @@ being typed twice, and on site he can find any older borewell in seconds without
 - Transfer at home over Wi-Fi is fine. Sync from anywhere isn't needed.
 - No app lock of its own: the phone's screen lock is enough.
 - Still to confirm before testing step 1: the phone's model, Android version and free storage. The
-  app needs Android 7 or later, and room for the offline map and the read-only copy.
+  app needs Android 8 or later (Tauri 2 does not start on Android 7), and room for the offline map and the read-only copy.
 
 ## Calls I made (the user can override)
 

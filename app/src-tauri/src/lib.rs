@@ -8,18 +8,20 @@ mod support;
 
 use tauri::Manager;
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_fs::init());
+    // Self-update and restart are for the computer; the phone app is installed from an APK.
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_process::init());
+    let app = builder
         .setup(|app| {
-            // %APPDATA% (roaming). The shared database lives in %APPDATA%\Strata, and the older
-            // Electron app's data (if any) in %APPDATA%\StrataField.
-            let roaming = app.path().data_dir()?;
-            let locations = state::Locations::from_env_or(&roaming);
+            let locations = state::Locations::for_platform(app)?;
             // A crash is written to the log (kept on this computer) before the usual handling.
             let log_dir = locations.data_dir.clone();
             let default_hook = std::panic::take_hook();

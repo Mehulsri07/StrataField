@@ -17,7 +17,8 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /** Asks GitHub whether a newer version exists. Resolves null when up to date. */
 export async function checkForUpdate(): Promise<AvailableUpdate | null> {
-  if (isPreview) return null;
+  // The phone app is updated by installing a new APK; the updater runs on the computer only.
+  if (isPreview || /Android/i.test(navigator.userAgent)) return null;
   const { check } = await import("@tauri-apps/plugin-updater");
   const update = await check();
   try { localStorage.setItem(LAST_CHECK, String(Date.now())); } catch { /* storage unavailable */ }
