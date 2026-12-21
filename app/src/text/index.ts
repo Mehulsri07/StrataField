@@ -27,6 +27,8 @@ export const text = {
     activity: "Activity",
     recycleBin: "Recycle bin",
     settings: "Settings & backup",
+    newShort: "New",
+    more: "More",
   },
 
   topbar: {

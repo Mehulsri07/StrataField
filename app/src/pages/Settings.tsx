@@ -200,7 +200,7 @@ function SecondCopyPanel() {
 
 // ── Map without internet ────────────────────────────────────────────────
 
-function OfflineMap() {
+export function OfflineMap() {
   const { bump } = useDataVersion();
   const { ask, dialog } = useConfirm();
   const status = useLoad("offline-map-status", () => api.offlineMap.status());
