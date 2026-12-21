@@ -31,6 +31,19 @@ export const text = {
     more: "More",
   },
 
+  phone: {
+    panelTitle: "Phone",
+    copyIntro: "The phone keeps a copy of every borewell to look up on site: details, layers, pipes and water readings, but no photos or files. Save a copy here, then load it on the phone.",
+    saveCopy: "Save a copy for the phone…",
+    saving: "Saving…",
+    saved: (path: string) => `Copy saved: ${path}`,
+    loadCopy: "Load a copy from a file…",
+    loading: "Loading…",
+    loaded: "The borewells from the computer are now on this phone.",
+    copyTitle: "Borewells from the computer",
+    loadIntro: "Choose the copy saved on the computer (Settings → Phone). It replaces the borewells now on this phone.",
+  },
+
   topbar: {
     jumpTo: "Find a borewell…",
     jumpShortcut: "Ctrl K",

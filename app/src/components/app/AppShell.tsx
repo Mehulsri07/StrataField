@@ -174,7 +174,7 @@ function Sidebar({ summary }: { summary: Summary | null }) {
 /** The phone's navigation: four large buttons along the bottom edge. */
 function BottomBar() {
   return (
-    <nav aria-label="Main" className="grid grid-cols-4 border-t border-border bg-sidebar pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label="Main" className="grid grid-cols-4 border-t border-border bg-sidebar pb-[max(env(safe-area-inset-bottom),16px)]">
       {PHONE_NAV.map((n) => (
         <NavLink
           key={n.to}

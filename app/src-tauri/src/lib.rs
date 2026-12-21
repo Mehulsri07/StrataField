@@ -41,6 +41,8 @@ pub fn run() {
             commands::app_info,
             commands::startup_status,
             commands::data_version,
+            commands::phone_copy_save,
+            commands::phone_copy_load,
             commands::borewells_search,
             commands::borewell_get,
             commands::borewell_create,
@@ -97,8 +99,8 @@ pub fn run() {
         // Take the daily automatic backup on the way out too, so a long session is covered.
         if let tauri::RunEvent::Exit = event {
             if let Some(state) = handle.try_state::<state::AppState>() {
-                if let Some(db) = &state.db {
-                    let _ = state::automatic_backup_if_due(db);
+                if let Ok(db) = state.db() {
+                    let _ = state::automatic_backup_if_due(&db);
                 }
             }
         }
