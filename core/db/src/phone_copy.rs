@@ -13,7 +13,13 @@ pub fn make(db: &Database, dest: &Path) -> Result<PathBuf> {
     if dest.exists() {
         std::fs::remove_file(dest)?;
     }
-    db.with(|c| Ok(c.backup(rusqlite::MAIN_DB, dest, None)?))?;
+    db.with(|c| {
+        Ok(c.backup(
+            rusqlite::MAIN_DB,
+            dest,
+            None::<fn(rusqlite::backup::Progress)>,
+        )?)
+    })?;
     let trimmed = (|| -> Result<()> {
         let c = Connection::open(dest)?;
         c.execute_batch(
