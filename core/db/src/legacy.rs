@@ -426,7 +426,7 @@ fn read_table(c: &Connection, table: &str) -> Result<Vec<Row>> {
         return Ok(Vec::new());
     }
     let mut stmt = c.prepare(&format!("SELECT * FROM \"{table}\""))?;
-    let names: Vec<String> = stmt.column_names().into_iter().map(String::from).collect();
+    let names: Vec<String> = stmt.column_names().map(String::from).collect();
     let rows = stmt.query_map([], |r| {
         let mut row = Row::new();
         for (i, n) in names.iter().enumerate() {
