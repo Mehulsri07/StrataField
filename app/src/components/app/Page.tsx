@@ -4,10 +4,11 @@ import { Compass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { text } from "@/text";
+import { isPhone } from "@/lib/platform";
 
 /** Page frame: every screen starts at the same left edge, whatever its width, and keeps the same padding. */
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid max-w-[1320px] gap-7 px-8 pt-7 pb-12", className)}>{children}</div>;
+  return <div className={cn("grid max-w-[1320px] gap-7 px-8 pt-7 pb-12", isPhone && "grid-cols-[minmax(0,1fr)] gap-5 px-4 pt-4 pb-6", className)}>{children}</div>;
 }
 
 export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {

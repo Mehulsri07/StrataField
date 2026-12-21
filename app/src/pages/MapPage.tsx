@@ -17,6 +17,8 @@ import { useWaterYears } from "@/lib/hooks";
 import { formatDate, waterWithDate } from "@/lib/format";
 import { text } from "@/text";
 import { cn } from "cn";
+import { isPhone } from "@/lib/platform";
+import { Input } from "@/components/ui/input";
 
 export function MapPage() {
   const navigate = useNavigate();
@@ -27,7 +29,7 @@ export function MapPage() {
   const [focusId] = useState(() => params.get("select"));
   const [selectedId, setSelectedId] = useState<string | null>(focusId);
   const [fit, setFit] = useState(0);
-  const { showLayer, popup } = useLayerPopup();
+  const { showLayer, popup } = useLayerPopup({ canEdit: !isPhone });
 
   const all = useMemo(() => items.data ?? [], [items.data]);
   const borewells = useMemo(() => all.map((i) => i.borewell), [all]);
@@ -43,6 +45,45 @@ export function MapPage() {
   const focus = useMemo(() => borewells.find((b) => b.id === focusId), [borewells, focusId]);
   // The same list from one draw to the next, so the map only moves at the start and on "Show all".
   const toFit = useMemo(() => (fit === 0 && focus ? [focus] : borewells), [fit, focus, borewells]);
+
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const matches = q ? listed.filter((b) => [b.borewellId, b.ownerName, b.area, b.ownerPhone].some((v) => v?.toLowerCase().includes(q))).slice(0, 6) : [];
+  const goTo = (b: Borewell) => { setQuery(""); setSelectedId(b.id); map?.flyTo([b.latitude!, b.longitude!], Math.max(map.getZoom(), 16)); };
+
+  if (isPhone) {
+    return (
+      <div className="relative h-full">
+        <BaseMap onReady={setMap}>
+          {showWater && <WaterLayer points={points} />}
+          <BorewellPins borewells={borewells} selectedId={selectedId} onSelect={(b) => setSelectedId(b.id)} />
+          <FitBorewells borewells={toFit} trigger={fit} />
+        </BaseMap>
+        <div className="absolute top-3 right-3 left-14 z-[600] grid gap-1">
+          <div className="rounded-md bg-card shadow-panel"><Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={text.pages.map.phoneSearch} aria-label={text.pages.map.phoneSearch} className="h-11" /></div>
+          {matches.length > 0 && (
+            <ul className="overflow-hidden rounded-md border border-input bg-card shadow-panel">
+              {matches.map((b) => (
+                <li key={b.id}>
+                  <button type="button" onClick={() => goTo(b)} className="grid min-h-12 w-full px-3 py-2 text-left active:bg-muted">
+                    <span className="num text-sm font-medium">{b.borewellId}</span>
+                    <span className="truncate text-xs text-muted-foreground">{[b.ownerName, b.area].filter(Boolean).join(" · ")}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" className="shadow-panel" variant={showWater ? "default" : "outline"} aria-pressed={showWater} onClick={() => setShowWater((v) => !v)}><Droplets />{text.pages.map.water}</Button>
+            <Button size="sm" className="bg-card shadow-panel" variant="outline" onClick={() => setFit((n) => n + 1)}><Maximize />Show all</Button>
+            <WaterPeriod size="sm" className="bg-card shadow-panel" />
+          </div>
+        </div>
+        {selected && <SelectedCard item={selected} onClose={() => setSelectedId(null)} onOpen={() => navigate(`/borewell/${selected.borewell.id}`)} onLayer={(l) => showLayer(l)} />}
+        {popup}
+      </div>
+    );
+  }
 
   return (
     <Page className="max-w-none">
@@ -137,7 +178,7 @@ function SelectedCard({ item, onClose, onOpen, onLayer }: {
 }) {
   const b = item.borewell;
   return (
-    <div className="absolute top-14 right-3 z-[500] grid w-72 grid-cols-1 gap-2.5 rounded-md border border-input bg-card p-3.5 text-sm shadow-panel" role="dialog" aria-label={`${b.borewellId} details`}>
+    <div className={cn("absolute top-14 right-3 z-[500] grid w-72 grid-cols-1 gap-2.5 rounded-md border border-input bg-card p-3.5 text-sm shadow-panel", isPhone && "inset-x-0 top-auto right-auto bottom-0 z-[700] w-auto rounded-b-none p-4")} role="dialog" aria-label={`${b.borewellId} details`}>
       <div className="flex items-start gap-2">
         <div className="min-w-0">
           <div className="num font-medium text-primary">{b.borewellId}</div>
@@ -145,7 +186,7 @@ function SelectedCard({ item, onClose, onOpen, onLayer }: {
         </div>
         <Button variant="ghost" size="icon-sm" className="ml-auto -mt-1 -mr-1" onClick={onClose} aria-label={text.actions.close}><X /></Button>
       </div>
-      {item.strata.length > 0 && <StrataStrip strata={item.strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} width={256} onLayerClick={onLayer} />}
+      {item.strata.length > 0 && <StrataStrip strata={item.strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} width={isPhone ? 320 : 256} onLayerClick={onLayer} />}
       <dl className="grid grid-cols-2 gap-1">
         <dt className="text-muted-foreground">Total depth</dt><dd className="num text-right">{b.totalDepth != null ? `${b.totalDepth} ft` : "—"}</dd>
         <dt className="text-muted-foreground">Water level</dt><dd className="num text-right">{b.waterLevel != null ? <>{b.waterLevel} ft{b.waterLevelOn && <span className="block text-xs text-muted-foreground">on {formatDate(b.waterLevelOn)}</span>}</> : "—"}</dd>

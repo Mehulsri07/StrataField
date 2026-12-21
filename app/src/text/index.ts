@@ -108,8 +108,15 @@ export const text = {
 
   pages: {
     home: { title: "Home", sub: (city: string) => `Borewells in ${city} at a glance.` },
-    borewells: { title: "Borewells", sub: "All your borewells. Click a row to open it." },
-    map: { title: "Map", sub: "Where your borewells are, and how deep the water is." },
+    borewells: {
+      title: "Borewells",
+      sub: "All your borewells. Click a row to open it.",
+      phoneSub: "Tap a borewell to open it.",
+      phoneEmpty: "No borewells on this phone yet. They arrive from the computer.",
+      noMatch: "No borewells match this search.",
+      depths: (depth: number | null, water: number | null) => `${depth ?? "—"} ft deep · water ${water ?? "—"} ft`,
+    },
+    map: { title: "Map", sub: "Where your borewells are, and how deep the water is.", phoneSearch: "Find a borewell on the map", water: "Water colours" },
     section: { title: "Cross-section", sub: "See the soil layers underground along a line you draw." },
     newBorewell: { title: "New borewell", sub: "Enter a borewell's details step by step." },
     import: { title: "Import Excel", sub: "Add borewells from an Excel drilling log." },
