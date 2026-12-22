@@ -93,6 +93,8 @@ export type BorewellInput = Partial<Omit<Borewell,
   'id' | 'projectId' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'importMethod'>> & {
   borewellId: string;
   importMethod?: 'excel' | 'manual';
+  /** Only for borewells recorded on the phone: the permanent id they were given there. */
+  id?: string;
 };
 
 export interface StrataLayer {
@@ -349,12 +351,20 @@ export interface StartupStatus {
   error: string | null;       // set when the database could not be opened
 }
 
+/** A photo taken on the phone, carried inside the phone file. */
+export interface FieldPhoto {
+  name: string;
+  dataBase64: string;
+}
+
 export interface ImportedBorewell {
   borewell: BorewellInput;
   strata: Partial<StrataLayer>[];
   pipes: Partial<PipeSegment>[];
   /** What the Import screen said about the file; kept in the borewell's history. */
   notes?: string[];
+  /** Photos that came inside a phone file. */
+  photos?: FieldPhoto[];
 }
 
 export interface ImportRequest {
