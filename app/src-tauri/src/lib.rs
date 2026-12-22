@@ -1,4 +1,5 @@
 mod commands;
+mod field;
 mod geocode;
 mod guard;
 mod offline_map;
@@ -43,6 +44,12 @@ pub fn run() {
             commands::data_version,
             commands::phone_copy_save,
             commands::phone_copy_load,
+            field::field_list,
+            field::field_get,
+            field::field_save,
+            field::field_delete,
+            field::field_mark_sent,
+            field::field_clear_imported,
             commands::borewells_search,
             commands::borewell_get,
             commands::borewell_create,

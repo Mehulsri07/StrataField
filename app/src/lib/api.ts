@@ -7,7 +7,7 @@ import { convertFileSrc, invoke as tauriInvoke, isTauri } from "@tauri-apps/api/
 import type {
   Attachment, BackupInfo, Borewell, BorewellInput, BorewellListItem, BorewellRecord, ImportRequest,
   ImportResult, LegacyImportReport, Material, Photo, PipeSegment, Project, SearchFilters, Section,
-  StartupStatus, StrataLayer, WaterReading, Place, HistoryEntry,
+  FieldRecord, StartupStatus, StrataLayer, WaterReading, Place, HistoryEntry,
 } from "@strata/core";
 
 export interface SecondCopy {
@@ -177,6 +177,19 @@ export const api = {
     saveCopy: (path: string) => invoke<string>("phone_copy_save", { path }),
     /** On the phone: replaces this phone's copy with the file at `path`. */
     loadCopy: (path: string) => invoke<void>("phone_copy_load", { path }),
+  },
+
+  /** Borewells recorded on this phone that are not in its copy yet. */
+  field: {
+    /** Newest first. Photo contents are left out (""); `get` has them. */
+    list: () => invoke<FieldRecord[]>("field_list"),
+    get: (id: string) => invoke<FieldRecord>("field_get", { id }),
+    save: (record: FieldRecord) => invoke<void>("field_save", { record }),
+    /** Only for borewells that have not been sent. */
+    remove: (id: string) => invoke<void>("field_delete", { id }),
+    markSent: (ids: string[]) => invoke<void>("field_mark_sent", { ids }),
+    /** Deletes sent borewells that are now in the copy; resolves to their ids. */
+    clearImported: (idsInCopy: string[]) => invoke<string[]>("field_clear_imported", { idsInCopy }),
   },
 
   /** Date and GPS position saved inside a photo (empty when the camera saved none). */
