@@ -372,6 +372,8 @@ export interface ImportRequest {
   sourcePath?: string;
   unrecognisedNames: string[];
   resolutions: Record<string, string>;
+  /** "manual" for a phone file; "excel" when absent. */
+  importMethod?: 'excel' | 'manual';
   borewells: ImportedBorewell[];
 }
 

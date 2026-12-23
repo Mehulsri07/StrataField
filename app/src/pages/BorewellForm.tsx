@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import type { Borewell, BorewellInput, DrillingMethod, LocationSource, Material, PipeSegment, StrataLayer } from "@strata/core";
+import type { Borewell, BorewellInput, DrillingMethod, FieldPhoto, FieldRecord, LocationSource, Material, PipeSegment, StrataLayer } from "@strata/core";
 import { checkBorewell, hasProblems, type Issue } from "@strata/core";
 import { toast } from "sonner";
-import { Check, ImagePlus, MapPin, Paperclip, Search, TriangleAlert, X } from "lucide-react";
+import { Camera, Check, ImagePlus, LocateFixed, MapPin, Paperclip, Search, Trash2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,8 +14,11 @@ import { Chip } from "@/components/app/Chip";
 import { locationSourceText } from "@/components/app/BorewellStatus";
 import { BorewellProfile } from "@/components/geology/BorewellProfile";
 import { MapPicker } from "@/components/map/MapPicker";
-import { LayersEditor, rowIssues, toLayers, toPipes, type LayerRow, type PipeRow } from "@/components/geology/LayersEditor";
+import { LayersEditor, newKey, rowIssues, rowsFrom, toLayers, toPipes, type LayerRow, type PipeRow } from "@/components/geology/LayersEditor";
 import { api, files, isPreview } from "@/lib/api";
+import { useConfirm } from "@/components/app/Confirm";
+import { currentPosition, draftPhotos, shrinkPhoto, type Position } from "@/lib/field";
+import { isPhone } from "@/lib/platform";
 import { useBorewells, useDataVersion, useLoad } from "@/lib/data";
 import { columnPipeText, formatDate, pumpText, zoneName, zoneWarning } from "@/lib/format";
 import { PickOrAdd } from "@/components/app/PickOrAdd";
@@ -67,11 +70,16 @@ const PUMP_HP = ["0.5", "0.75", "1", "1.5", "2", "3", "4", "5", "6", "7.5", "10"
 
 interface StagedPhoto { path: string; captureDate: string | null; latitude: number | null; longitude: number | null }
 
-interface Draft { form: FormState; layers: LayerRow[]; pipes: PipeRow[]; photos: StagedPhoto[]; files: string[] }
+/** What only a borewell recorded on the phone has. */
+interface FieldPart { id: string; createdAt: string; accuracyM: number | null; photos: FieldPhoto[] }
+
+interface Draft { form: FormState; layers: LayerRow[]; pipes: PipeRow[]; photos: StagedPhoto[]; files: string[]; field?: FieldPart }
 
 const DRAFT_KEY = "strata-new-borewell-draft";
 /** Changes typed into Edit details and not saved yet, kept so that leaving the screen does not lose them. */
 const editDraftKey = (id: string) => `strata-edit-draft:${id}`;
+/** The same, for a borewell on the phone that has not been sent yet. */
+const fieldDraftKey = (id: string) => `strata-field-draft:${id}`;
 const LAST_ZONE_KEY = "strata-last-zone";
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -83,16 +91,32 @@ const emptyForm = (): FormState => ({
   pumpType: "", pumpMake: "", pumpModel: "", pumpHp: "", pumpLowering: "", pumpPhase: "", columnPipeDia: "", columnPipeMaterial: "",
 });
 
+const newField = (): FieldPart | undefined =>
+  isPhone ? { id: crypto.randomUUID(), createdAt: new Date().toISOString(), accuracyM: null, photos: [] } : undefined;
+
+const emptyDraft = (): Draft => ({ form: emptyForm(), layers: [], pipes: [], photos: [], files: [], field: newField() });
+
+/** The draft as kept in localStorage: photos taken on the phone are kept apart (see draftPhotos). */
+const draftJson = (d: Draft) => JSON.stringify(d.field ? { ...d, field: { ...d.field, photos: [] } } : d);
+
+function draftFromRecord(r: FieldRecord, materials: Material[]): Draft {
+  const rows = rowsFrom(r.strata.map((l) => ({ ...l, id: newKey() }) as StrataLayer), r.pipes.map((p) => ({ ...p, id: newKey() }) as PipeSegment), materials);
+  return {
+    form: { ...emptyForm(), ...fromBorewell(r.borewell as Borewell) }, ...rows, photos: [], files: [],
+    field: { id: r.id, createdAt: r.createdAt, accuracyM: r.accuracyM, photos: r.photos },
+  };
+}
+
 function readDraft(): { draft: Draft; restored: boolean } {
   const saved = safeGet(DRAFT_KEY);
   if (saved) {
     try {
       // A draft kept by an older version has none of the boxes added since: they start empty.
       const kept = JSON.parse(saved) as Partial<Draft>;
-      return { draft: { form: { ...emptyForm(), ...kept.form }, layers: kept.layers ?? [], pipes: kept.pipes ?? [], photos: kept.photos ?? [], files: kept.files ?? [] }, restored: true };
+      return { draft: { form: { ...emptyForm(), ...kept.form }, layers: kept.layers ?? [], pipes: kept.pipes ?? [], photos: kept.photos ?? [], files: kept.files ?? [], field: isPhone ? kept.field ?? newField() : undefined }, restored: true };
     } catch { /* ignore a damaged draft */ }
   }
-  return { draft: { form: emptyForm(), layers: [], pipes: [], photos: [], files: [] }, restored: false };
+  return { draft: emptyDraft(), restored: false };
 }
 
 /** The unsaved changes kept for this borewell, unless it has been changed since: then they are out of date. */
@@ -123,7 +147,7 @@ const STEPS: { id: StepId; label: string; newOnly?: boolean }[] = [
   { id: "location", label: "Location" },
   { id: "drilling", label: "Drilling & water" },
   { id: "layers", label: "Layers & pipes", newOnly: true },
-  { id: "photos", label: "Photos & files", newOnly: true },
+  { id: "photos", label: isPhone ? text.phone.photos : "Photos & files", newOnly: true },
   { id: "check", label: "Check & save" },
 ];
 
@@ -175,27 +199,38 @@ function suggestId(existing: string[]): string {
 
 // ── Screen ───────────────────────────────────────────────────────────────
 
-export function BorewellForm({ mode }: { mode: "new" | "edit" }) {
+/** "field" opens a borewell recorded on this phone: to change it, or only to look once it is sent. */
+export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
   const { id = "" } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { bump } = useDataVersion();
   const editing = mode === "edit";
+  const { ask, dialog } = useConfirm();
   const steps = STEPS.filter((s) => !(editing && s.newOnly));
 
   const all = useBorewells();
+  const recorded = useLoad("field-records", () => (isPhone ? api.field.list() : Promise.resolve([])));
   const zones = useLoad("projects", () => api.projects.list());
   const materials = useLoad("materials", () => api.materials.list());
 
   // A new borewell starts from the saved draft (if the app was closed mid-way) or a blank form;
   // an edit starts empty and fills in once the record loads.
-  const [initial] = useState(() => (editing ? null : readDraft()));
+  const [initial] = useState(() => (mode === "new" ? readDraft() : null));
   const [draft, setDraft] = useState<Draft | null>(initial?.draft ?? null);
   const [restored, setRestored] = useState(initial?.restored ?? false);
   const [step, setStep] = useState<StepId>((params.get("step") as StepId) || "basics");
   const [visited, setVisited] = useState<Set<StepId>>(new Set(editing ? steps.map((s) => s.id) : []));
   const [saving, setSaving] = useState(false);
   const [original, setOriginal] = useState<Borewell | null>(null);
+  // On the phone: the key the unsaved form is kept under, the record it started from, and
+  // whether kept photos have been read back (until then they must not be written over).
+  const phoneKey = mode === "field" ? fieldDraftKey(id) : DRAFT_KEY;
+  const photoKey = mode === "field" ? id : draft?.field?.id ?? "";
+  const [record, setRecord] = useState<{ sent: boolean; draft: Draft } | null>(null);
+  const [photosReady, setPhotosReady] = useState(false);
+  const saved = useRef(false);
+  const readOnly = record?.sent ?? false;
 
   useEffect(() => {
     if (!editing) return;
@@ -207,21 +242,68 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" }) {
     }).catch((e) => toast.error(String(e)));
   }, [editing, id]);
 
+  useEffect(() => {
+    if (!isPhone) return;
+    let live = true;
+    (async () => {
+      // Android can close the app before "draft cleared" reaches the disk: a borewell that is already
+      // saved then comes back as unfinished, and filling it in as the next one would replace it.
+      if (mode === "new" && initial?.restored && photoKey === initial.draft.field?.id) {
+        const done = (await api.field.list()).some((r) => r.id === photoKey)
+          || (await api.borewells.exists([photoKey]).catch(() => [])).length > 0;
+        if (!live) return;
+        if (done) {
+          void draftPhotos.save(photoKey, null);
+          setDraft(emptyDraft()); // its own new id: this effect runs again for it
+          setRestored(false);
+          return;
+        }
+      }
+      const photos = await draftPhotos.load(photoKey);
+      if (mode === "field") {
+        const [r, mats] = await Promise.all([api.field.get(id), api.materials.list()]);
+        const from = draftFromRecord(r, mats);
+        const kept = r.status === "unsent" ? JSON.parse(safeGet(phoneKey) ?? "null") as Draft | null : null;
+        if (!live) return;
+        setRecord({ sent: r.status === "sent", draft: from });
+        setDraft(kept ? { ...kept, field: { ...from.field!, ...kept.field, photos: photos ?? r.photos } } : from);
+        setRestored(!!kept);
+        setVisited(new Set(STEPS.map((s) => s.id)));
+      } else if (live && photos?.length) {
+        setDraft((d) => d && { ...d, field: { ...d.field!, photos: [...photos, ...d.field!.photos] } });
+      }
+      if (live) setPhotosReady(true);
+    })().catch((e) => toast.error(String(e)));
+    return () => { live = false; };
+  }, [mode, id, phoneKey, photoKey, initial]);
+
+  // The phone's photos are kept apart from the rest of the form, and only written when they change.
+  const phonePhotos = draft?.field?.photos;
+  useEffect(() => {
+    if (!isPhone || !photosReady || readOnly || saved.current || !phonePhotos) return;
+    void draftPhotos.save(photoKey, phonePhotos === record?.draft.field?.photos ? null : phonePhotos);
+  }, [photosReady, readOnly, phonePhotos, photoKey, record]);
+
   // Keep a new borewell's progress, or unsaved changes to an existing one, if the screen is left before saving.
   useEffect(() => {
-    if (!draft) return;
-    if (!editing) safeSet(DRAFT_KEY, JSON.stringify(draft));
+    if (!draft || saved.current) return;
+    if (mode === "field") {
+      if (record && !record.sent) {
+        const changed = draftJson(draft) !== draftJson(record.draft) || draft.field?.photos !== record.draft.field?.photos;
+        safeSet(phoneKey, changed ? draftJson(draft) : null);
+      }
+    } else if (!editing) safeSet(DRAFT_KEY, draftJson(draft));
     else if (original) {
       const changed = JSON.stringify(draft.form) !== JSON.stringify(fromBorewell(original));
       safeSet(editDraftKey(original.id), changed ? JSON.stringify({ updatedAt: original.updatedAt, form: draft.form }) : null);
     }
-  }, [editing, draft, original]);
+  }, [mode, editing, draft, original, record, phoneKey]);
 
   const mats = useMemo(() => materials.data ?? [], [materials.data]);
   if (!draft) return <Page><p className="text-muted-foreground">Loading…</p></Page>;
 
   // Until the user types their own, the ID field shows the next free BW-<year>-NNN.
-  const suggestedId = editing ? "" : suggestId((all.data ?? []).map((i) => i.borewell.borewellId));
+  const suggestedId = editing ? "" : suggestId([...(all.data ?? []).map((i) => i.borewell), ...(recorded.data ?? []).map((r) => r.borewell)].map((b) => b.borewellId));
   const f = { ...draft.form, borewellId: draft.form.borewellId || suggestedId };
   const set = (patch: Partial<FormState>) => setDraft({ ...draft, form: { ...draft.form, ...patch } });
   const input = toInput(f);
@@ -230,7 +312,8 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" }) {
 
   /** What other borewells have in a box, for the dropdowns: each value once, in A to Z order. */
   const used = (pick: (b: Borewell) => string) => [...new Set((all.data ?? []).map((i) => pick(i.borewell)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  const duplicate = (all.data ?? []).some((i) => i.borewell.borewellId.toLowerCase() === f.borewellId.trim().toLowerCase() && i.borewell.id !== id);
+  const duplicate = (all.data ?? []).some((i) => i.borewell.borewellId.toLowerCase() === f.borewellId.trim().toLowerCase() && i.borewell.id !== id)
+    || (recorded.data ?? []).some((r) => r.borewell.borewellId.toLowerCase() === f.borewellId.trim().toLowerCase() && r.id !== draft.field?.id);
   const numberIssues: Issue[] = (["totalDepth", "waterLevel", "dynamicWaterLevel", "boreDia", "pipeDia", "latitude", "longitude", "pumpHp", "pumpLowering"] as const)
     .filter((k) => parseNumber(f[k]) === undefined)
     .map((k) => ({ severity: "problem", field: k, message: `${NUMBER_FIELDS[k]}: type a number here.` }));
@@ -254,7 +337,8 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" }) {
 
   const startOver = () => {
     safeSet(DRAFT_KEY, null);
-    setDraft({ form: emptyForm(), layers: [], pipes: [], photos: [], files: [] });
+    if (isPhone) void draftPhotos.save(photoKey, null);
+    setDraft(emptyDraft());
     setRestored(false);
     setStep("basics");
     setVisited(new Set(["basics"]));
@@ -263,12 +347,48 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" }) {
   /** Back to the borewell as it is saved; the kept changes go with it. */
   const discardChanges = () => {
     if (original) setDraft({ ...draft, form: fromBorewell(original) });
+    if (record) setDraft(record.draft);
     setRestored(false);
+  };
+
+  // Only a position from the phone's GPS says how close it is.
+  const accuracyM = input.locationSource === "gps" ? draft.field?.accuracyM ?? null : null;
+
+  /** Leaves the phone's form for good: nothing half-done is kept. */
+  const leavePhoneForm = () => {
+    saved.current = true;
+    safeSet(phoneKey, null);
+    void draftPhotos.save(photoKey, null);
+    bump();
+    navigate("/borewells");
+  };
+
+  const saveOnPhone = async (field: FieldPart) => {
+    await api.field.save({
+      id: field.id, createdAt: field.createdAt, status: "unsent", borewell: { ...input, locationAccuracyM: accuracyM }, accuracyM,
+      strata: layers.map(({ id: _id, borewellId: _b, ...l }) => l), pipes: pipes.map(({ id: _id, borewellId: _b, ...p }) => p), photos: field.photos,
+    });
+    if (input.project) safeSet(LAST_ZONE_KEY, input.project);
+    toast.success(text.phone.savedOnPhone(input.borewellId));
+    leavePhoneForm();
+  };
+
+  const removeFromPhone = async () => {
+    const name = record!.draft.form.borewellId;
+    if (!await ask({ title: text.phone.removeAsk(name), body: text.phone.removeBody, confirmLabel: text.phone.remove, danger: true })) return;
+    try {
+      await api.field.remove(id);
+      toast.success(text.phone.removed(name));
+      leavePhoneForm();
+    } catch (e) {
+      toast.error(String(e));
+    }
   };
 
   const save = async () => {
     setSaving(true);
     try {
+      if (draft.field) return await saveOnPhone(draft.field);
       if (editing) {
         await api.borewells.update(id, input);
         safeSet(editDraftKey(id), null);
@@ -299,12 +419,30 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" }) {
     }
   };
 
+  const preview = { ...input, id: "draft", projectId: null, project: input.project ?? "", createdAt: "", updatedAt: "", deletedAt: null, importBatchId: null, importSource: null, importMethod: "manual", locationAccuracyM: null, groundElevationM: null, elevationSource: null, depthUnit: "ft", recordQuality: "unknown" } as Borewell;
+
+  if (readOnly) {
+    return (
+      <Page>
+        <PageHeader title={text.phone.sentTitle} sub={text.phone.sentSub} />
+        <CheckStep form={f} input={input} accuracyM={accuracyM} layers={layers} pipes={pipes} draft={draft} editing={false} issues={[]} />
+        {layers.length + pipes.length > 0 && <BorewellProfile borewell={preview} strata={layers} pipes={pipes} height={420} />}
+        <PhonePhotos photos={draft.field!.photos} />
+      </Page>
+    );
+  }
+
   return (
     <Page className="max-w-[1100px]">
       <PageHeader
-        title={editing ? <>Edit details · <span className="num">{original?.borewellId}</span></> : text.pages.newBorewell.title}
-        sub={editing ? "Change the borewell's details. Layers and pipes have their own screen." : text.pages.newBorewell.sub}
-        actions={editing
+        title={mode === "field" ? text.phone.editTitle : editing ? <>Edit details · <span className="num">{original?.borewellId}</span></> : text.pages.newBorewell.title}
+        sub={mode === "field" ? text.phone.editSub : isPhone ? text.phone.newSub : editing ? "Change the borewell's details. Layers and pipes have their own screen." : text.pages.newBorewell.sub}
+        actions={mode === "field"
+          ? <>
+            {restored && <Button variant="ghost" onClick={discardChanges}><X />Discard changes</Button>}
+            <Button variant="outline" onClick={removeFromPhone}><Trash2 />{text.phone.remove}</Button>
+          </>
+          : editing
           ? <>
             {restored && <Button variant="ghost" onClick={discardChanges}><X />Discard changes</Button>}
             <Button variant="outline" onClick={() => safeSet(editDraftKey(id), null)} render={<Link to={`/borewell/${id}`} />}>{text.actions.cancel}</Button>
@@ -312,7 +450,7 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" }) {
           : restored && <Button variant="ghost" onClick={startOver}><X />Start over</Button>}
       />
       {restored && (
-        <p className="text-sm text-muted-foreground">{editing ? "Picking up the changes you made earlier. They have not been saved yet." : "Picking up where you left off. Nothing has been saved yet."}</p>
+        <p className="text-sm text-muted-foreground">{mode !== "new" ? "Picking up the changes you made earlier. They have not been saved yet." : "Picking up where you left off. Nothing has been saved yet."}</p>
       )}
 
       <ol className="flex flex-wrap gap-x-6 border-b border-border" aria-label="Steps">
@@ -365,6 +503,11 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" }) {
           form={f} set={set} err={err} others={(all.data ?? []).map((i) => i.borewell).filter((b) => b.id !== id)}
           onPhotoUsed={(p) => setDraft({ ...draft, form: { ...draft.form, latitude: String(p.latitude), longitude: String(p.longitude), locationSource: "photo", date: f.date || p.captureDate || today() }, photos: editing || draft.photos.some((x) => x.path === p.path) ? draft.photos : [...draft.photos, p] })}
           addsPhoto={!editing}
+          accuracyM={accuracyM}
+          onPosition={(p) => setDraft((d) => d && {
+            ...d, field: { ...d.field!, accuracyM: p.accuracyM },
+            form: { ...d.form, latitude: p.latitude.toFixed(6), longitude: p.longitude.toFixed(6), locationSource: "gps" },
+          })}
         />
       )}
 
@@ -424,15 +567,18 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" }) {
       {step === "layers" && !editing && (
         <LayersStep
           draft={draft} setDraft={setDraft} materials={mats} totalDepth={input.totalDepth}
-          preview={{ ...input, id: "draft", projectId: null, project: input.project ?? "", createdAt: "", updatedAt: "", deletedAt: null, importBatchId: null, importSource: null, importMethod: "manual", locationAccuracyM: null, groundElevationM: null, elevationSource: null, depthUnit: "ft", recordQuality: "unknown" } as Borewell}
+          preview={preview}
           layers={layers} pipes={pipes}
         />
       )}
 
-      {step === "photos" && !editing && <PhotosStep draft={draft} setDraft={setDraft} />}
+      {step === "photos" && !editing && !isPhone && <PhotosStep draft={draft} setDraft={setDraft} />}
+      {step === "photos" && draft.field && (
+        <PhonePhotos photos={draft.field.photos} onChange={(change) => setDraft((d) => d && { ...d, field: { ...d.field!, photos: change(d.field!.photos) } })} />
+      )}
 
       {step === "check" && (
-        <CheckStep form={f} input={input} layers={layers} pipes={pipes} draft={draft} editing={editing} issues={allIssues} onEdit={go} />
+        <CheckStep form={f} input={input} accuracyM={accuracyM} layers={layers} pipes={pipes} draft={draft} editing={editing} issues={allIssues} onEdit={go} />
       )}
 
       <div className="flex items-center gap-2">
@@ -450,6 +596,7 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" }) {
           )}
         </div>
       </div>
+      {dialog}
     </Page>
   );
 }
@@ -466,16 +613,19 @@ function NumberField({ id, label, hint, value, onChange, error, warning }: {
 
 // ── Location ─────────────────────────────────────────────────────────────
 
-function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others }: {
+function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others, accuracyM, onPosition }: {
   others: Borewell[];
   form: FormState;
   set: (p: Partial<FormState>) => void;
   err: (field: string) => string | undefined;
   onPhotoUsed: (p: StagedPhoto) => void;
   addsPhoto: boolean;
+  /** How close the phone's GPS said the position is; null when it is not from GPS. */
+  accuracyM: number | null;
+  onPosition: (p: Position) => void;
 }) {
   const [paste, setPaste] = useState("");
-  const [busy, setBusy] = useState<"photo" | null>(null);
+  const [busy, setBusy] = useState<"photo" | "position" | null>(null);
   const [note, setNote] = useState<string | null>(null);
   /** The map picker is open when this is a string: what to search for straight away ("" for nothing). */
   const [picking, setPicking] = useState<string | null>(null);
@@ -500,6 +650,19 @@ function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others }: {
     }
   };
 
+  const fromGps = async () => {
+    setBusy("position"); setNote(null);
+    try {
+      const p = await currentPosition();
+      onPosition(p);
+      setNote(p.accuracyM > WEAK_FIX_M ? text.phone.positionWeak(p.accuracyM) : text.phone.positionDone(p.accuracyM));
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const applyPaste = (value: string) => {
     setPaste(value);
     const pair = parseCoordinatePair(value);
@@ -517,11 +680,13 @@ function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others }: {
         </div>
       </Panel>
 
-      <Panel title="Where is the borewell?" actions={hasLocation && <Chip tone="ok"><MapPin className="size-3" />{locationSourceText(f.locationSource === "unknown" ? "typed" : f.locationSource)}</Chip>}>
+      <Panel title="Where is the borewell?" actions={hasLocation && <Chip tone="ok"><MapPin className="size-3" />{locationSourceText(f.locationSource === "unknown" ? "typed" : f.locationSource)}{accuracyM != null && ` ± ${accuracyM} m`}</Chip>}>
         <div className="grid gap-4">
-          <p className="text-sm text-muted-foreground">Choose the most accurate way you have. A photo taken at the borewell with GPS on is best.</p>
+          <p className="text-sm text-muted-foreground">{isPhone ? text.phone.positionIntro : "Choose the most accurate way you have. A photo taken at the borewell with GPS on is best."}</p>
           <div className="grid gap-3 md:grid-cols-3">
-            <WayButton icon={<ImagePlus />} title="Use a photo's GPS" body="Most accurate" onClick={fromPhoto} busy={busy === "photo"} disabled={isPreview} />
+            {isPhone
+              ? <WayButton icon={<LocateFixed />} title={accuracyM != null ? text.phone.positionAgain : text.phone.position} body={text.phone.positionHint} onClick={fromGps} busy={busy === "position"} />
+              : <WayButton icon={<ImagePlus />} title="Use a photo's GPS" body="Most accurate" onClick={fromPhoto} busy={busy === "photo"} disabled={isPreview} />}
             <WayButton icon={<Search />} title="Search for the address" body="Approximate · needs internet" onClick={() => setPicking([f.address, f.area, f.city].filter(Boolean).join(", "))} disabled={!(f.area || f.address)} />
             <WayButton icon={<MapPin />} title="Pick on the map" body="Search for a place, then click the spot" onClick={() => setPicking("")} />
           </div>
@@ -559,6 +724,9 @@ function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others }: {
     </div>
   );
 }
+
+/** A GPS fix further off than this many metres is worth another try. */
+const WEAK_FIX_M = 30;
 
 function WayButton({ icon, title, body, onClick, busy, disabled }: { icon: React.ReactNode; title: string; body: string; onClick?: () => void; busy?: boolean; disabled?: boolean }) {
   return (
@@ -643,20 +811,64 @@ function PhotosStep({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) =>
   );
 }
 
+/** Photos taken on the phone. Without `onChange` they are only shown. */
+function PhonePhotos({ photos, onChange }: { photos: FieldPhoto[]; onChange?: (change: (photos: FieldPhoto[]) => FieldPhoto[]) => void }) {
+  const camera = useRef<HTMLInputElement>(null);
+  const gallery = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const add = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const chosen = [...(e.target.files ?? [])];
+    e.target.value = ""; // so the same photo can be chosen again after removing it
+    setBusy(true);
+    for (const file of chosen) {
+      try {
+        const photo = await shrinkPhoto(file);
+        onChange?.((all) => [...all, photo]);
+      } catch {
+        toast.error(text.phone.photoFailed(file.name));
+      }
+    }
+    setBusy(false);
+  };
+  return (
+    <Panel title={text.phone.photos} bodyClassName="grid gap-4">
+      {onChange && (
+        <div className="grid grid-cols-2 gap-2">
+          <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={add} aria-label={text.phone.takePhoto} />
+          <input ref={gallery} type="file" accept="image/*" multiple className="hidden" onChange={add} aria-label={text.phone.choosePhotos} />
+          <Button className="min-h-12" disabled={busy} onClick={() => camera.current?.click()}><Camera />{text.phone.takePhoto}</Button>
+          <Button variant="outline" className="min-h-12" disabled={busy} onClick={() => gallery.current?.click()}><ImagePlus />{text.phone.choosePhotos}</Button>
+        </div>
+      )}
+      {photos.length === 0 ? <p className="py-4 text-center text-sm text-muted-foreground">{onChange ? text.phone.photosEmpty : "None"}</p> : (
+        <ul className="grid grid-cols-2 gap-2">
+          {photos.map((p, i) => (
+            <li key={`${i}-${p.name}`} className="relative">
+              <img src={`data:image/jpeg;base64,${p.dataBase64}`} alt={p.name} className="aspect-square w-full rounded-md object-cover" />
+              {onChange && <Button variant="secondary" size="icon" className="absolute top-1 right-1" onClick={() => onChange((all) => all.filter((x) => x !== p))} aria-label={text.phone.removePhoto(i + 1)}><X /></Button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
 // ── Check & save ─────────────────────────────────────────────────────────
 
 const count = (n: number, noun: string, none: string) => (n === 0 ? none : `${n} ${noun}${n === 1 ? "" : "s"}`);
 
-function CheckStep({ form: f, input, layers, pipes, draft, editing, issues, onEdit }: {
-  form: FormState; input: BorewellInput; layers: StrataLayer[]; pipes: PipeSegment[]; draft: Draft; editing: boolean; issues: Issue[]; onEdit: (s: StepId) => void;
+/** Without `onEdit` it only shows the details. */
+function CheckStep({ form: f, input, accuracyM, layers, pipes, draft, editing, issues, onEdit }: {
+  form: FormState; input: BorewellInput; accuracyM: number | null; layers: StrataLayer[]; pipes: PipeSegment[]; draft: Draft; editing: boolean; issues: Issue[]; onEdit?: (s: StepId) => void;
 }) {
   const problems = issues.filter((i) => i.severity === "problem");
   const warnings = issues.filter((i) => i.severity === "warning");
   const row = (label: string, value: React.ReactNode) => (
-    <div className="grid grid-cols-[170px_1fr] gap-3 py-1.5 text-sm"><dt className="text-muted-foreground">{label}</dt><dd>{value || <span className="text-muted-foreground">—</span>}</dd></div>
+    <div className={cn("grid gap-3 py-1.5 text-sm", isPhone ? "grid-cols-[120px_minmax(0,1fr)]" : "grid-cols-[170px_1fr]")}><dt className="text-muted-foreground">{label}</dt><dd>{value || <span className="text-muted-foreground">—</span>}</dd></div>
   );
   const section = (title: string, step: StepId, children: React.ReactNode) => (
-    <Panel title={title} actions={<Button variant="ghost" onClick={() => onEdit(step)}>Change</Button>}><dl className="divide-y divide-border">{children}</dl></Panel>
+    <Panel title={title} actions={onEdit && <Button variant="ghost" onClick={() => onEdit(step)}>Change</Button>}><dl className="divide-y divide-border">{children}</dl></Panel>
   );
   const ft = (v: number | null | undefined) => (v == null ? null : <span className="num">{v} ft</span>);
 
@@ -665,13 +877,13 @@ function CheckStep({ form: f, input, layers, pipes, draft, editing, issues, onEd
       {problems.length > 0 ? (
         <div className="rounded-md border border-destructive/40 bg-danger-soft px-4 py-3 text-sm text-destructive">
           <b>Fix these before saving:</b>
-          <ul className="mt-1 list-disc pl-5">{problems.map((i) => <li key={i.message}><button type="button" className="text-left underline underline-offset-2" onClick={() => onEdit(stepOf(i))}>{i.message}</button></li>)}</ul>
+          <ul className="mt-1 list-disc pl-5">{problems.map((i) => <li key={i.message}><button type="button" className="text-left underline underline-offset-2" onClick={() => onEdit?.(stepOf(i))}>{i.message}</button></li>)}</ul>
         </div>
-      ) : (
+      ) : onEdit && (
         <div className="rounded-md border border-ok/30 bg-ok-soft px-4 py-3 text-sm text-ok"><b>Ready to save.</b>{warnings.length > 0 && " Have a look at the notes below first."}</div>
       )}
       {warnings.length > 0 && (
-        <ul className="grid gap-1.5">{warnings.map((i) => <li key={i.message} className="flex items-center gap-2 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn"><TriangleAlert className="size-4" /><button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => onEdit(stepOf(i))}>{i.message}</button></li>)}</ul>
+        <ul className="grid gap-1.5">{warnings.map((i) => <li key={i.message} className="flex items-center gap-2 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn"><TriangleAlert className="size-4" /><button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => onEdit?.(stepOf(i))}>{i.message}</button></li>)}</ul>
       )}
       <div className="grid gap-x-10 gap-y-7 md:grid-cols-2">
         {section("Basics", "basics", <>
@@ -684,7 +896,7 @@ function CheckStep({ form: f, input, layers, pipes, draft, editing, issues, onEd
         {section("Location", "location", <>
           {row("Address", [f.houseNo, f.address, f.area, f.city].filter(Boolean).join(", "))}
           {row("GPS location", input.latitude != null && input.longitude != null
-            ? <><span className="num">{input.latitude}, {input.longitude}</span><span className="block text-xs text-muted-foreground">{locationSourceText(input.locationSource ?? "typed")}</span></>
+            ? <><span className="num">{input.latitude}, {input.longitude}</span><span className="block text-xs text-muted-foreground">{locationSourceText(input.locationSource ?? "typed")}{accuracyM != null && ` ± ${accuracyM} m`}</span></>
             : "Not added yet")}
         </>)}
         {section("Drilling & water", "drilling", <>
@@ -697,11 +909,11 @@ function CheckStep({ form: f, input, layers, pipes, draft, editing, issues, onEd
           {row("Pump lowered to", ft(input.pumpLowering))}
           {row("Notes", f.remarks)}
         </>)}
-        {!editing && section("Layers, pipes, photos & files", "layers", <>
+        {!editing && section(isPhone ? "Layers, pipes & photos" : "Layers, pipes, photos & files", "layers", <>
           {row("Soil layers", count(layers.length, "layer", "None yet"))}
           {row("Pipes", count(pipes.length, "piece", "None yet"))}
-          {row("Photos", count(draft.photos.length, "photo", "None"))}
-          {row("Files", count(draft.files.length, "file", "None"))}
+          {row("Photos", count((draft.field?.photos ?? draft.photos).length, "photo", "None"))}
+          {!isPhone && row("Files", count(draft.files.length, "file", "None"))}
         </>)}
       </div>
     </div>

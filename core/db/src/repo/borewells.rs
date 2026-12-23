@@ -154,7 +154,10 @@ pub fn search(conn: &Connection, f: &SearchFilters) -> Result<Vec<BorewellListIt
 
 pub fn create(conn: &Connection, input: &BorewellInput) -> Result<Borewell> {
     validate(input)?;
-    let id = new_id();
+    let id = match &input.id {
+        Some(id) => phone_id(conn, id)?,
+        None => new_id(),
+    };
     let project_id = projects::id_for_name(conn, &input.project)?;
     let ts = now();
     conn.execute(
@@ -229,6 +232,31 @@ pub fn update(conn: &Connection, id: &str, input: &BorewellInput) -> Result<Bore
         Some(&serde_json::to_value(&after)?),
     )?;
     Ok(after)
+}
+
+/// The id a borewell was given on the phone, once checked: a UUID that is not in use here yet.
+fn phone_id(conn: &Connection, id: &str) -> Result<String> {
+    let id = uuid::Uuid::parse_str(id)
+        .map_err(|_| DbError::Invalid("This borewell's id from the phone is not valid.".into()))?
+        .to_string();
+    if !existing(conn, std::slice::from_ref(&id))?.is_empty() {
+        return Err(DbError::Invalid(
+            "This borewell from the phone is already in StrataField.".into(),
+        ));
+    }
+    Ok(id)
+}
+
+/// Which of these ids are in the database, the Recycle bin included.
+pub fn existing(conn: &Connection, ids: &[String]) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT 1 FROM borewells WHERE id = ?1")?;
+    let mut found = Vec::new();
+    for id in ids {
+        if stmt.exists([id])? {
+            found.push(id.clone());
+        }
+    }
+    Ok(found)
 }
 
 /// Moves a borewell to the Recycle bin.

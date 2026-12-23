@@ -12,6 +12,8 @@ use tauri_plugin_fs::FsExt;
 pub const PHOTOS: &[&str] = &["jpg", "jpeg", "png", "heic", "webp"];
 pub const DOCUMENTS: &[&str] = &["pdf", "xlsx", "xls", "xlsm", "csv", "doc", "docx"];
 pub const SPREADSHEETS: &[&str] = &["xlsx", "xls", "xlsm", "csv"];
+/// Borewells recorded on the phone, shared as `<name>.strata-field.json`.
+pub const FIELD_FILES: &[&str] = &["json"];
 pub const DATABASES: &[&str] = &["db"];
 
 /// The path was chosen by the user in a file dialog during this session.

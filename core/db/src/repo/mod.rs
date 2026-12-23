@@ -52,9 +52,18 @@ pub struct ImportedBorewell {
     /// What the Import screen said about this file ("No water level was found..."), kept in the
     /// borewell's history so it can still be read after importing.
     pub notes: Vec<String>,
+    /// Photos that came inside a phone file.
+    pub photos: Vec<ImportedPhoto>,
 }
 
-/// One Excel import, after the user has checked the preview and resolved unrecognised names.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ImportedPhoto {
+    pub name: String,
+    pub data_base64: String,
+}
+
+/// One import from an Excel or phone file, after the user has checked the preview and resolved unrecognised names.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ImportRequest {
@@ -63,6 +72,8 @@ pub struct ImportRequest {
     pub source_path: Option<String>,
     pub unrecognised_names: Vec<String>,
     pub resolutions: serde_json::Value,
+    /// "manual" for a phone file (he typed those in himself); "excel" when absent.
+    pub import_method: Option<String>,
     pub borewells: Vec<ImportedBorewell>,
 }
 
@@ -73,7 +84,7 @@ pub struct ImportResult {
     pub borewell_ids: Vec<String>,
 }
 
-/// Saves an Excel import as one batch. Run inside a transaction: all borewells are saved, or none.
+/// Saves an import as one batch. Run inside a transaction: all borewells are saved, or none.
 pub fn import_batch(
     conn: &Connection,
     data_dir: &Path,
@@ -84,6 +95,12 @@ pub fn import_batch(
             "There are no borewells to import in this file.".into(),
         ));
     }
+    let method = match req.import_method.as_deref() {
+        None | Some("excel") => "excel",
+        Some("manual") => "manual",
+        Some(_) => return Err(DbError::Invalid("Unknown kind of import.".into())),
+    };
+    let from_phone = method == "manual";
     let batch_id = new_id();
     let stored_path = match &req.source_path {
         Some(src) => Some(copy_import_source(data_dir, &batch_id, Path::new(src))?),
@@ -106,7 +123,7 @@ pub fn import_batch(
     for (i, item) in req.borewells.iter().enumerate() {
         let mut input = item.borewell.clone();
         input.import_batch_id = Some(batch_id.clone());
-        input.import_method = Some("excel".into());
+        input.import_method = Some(method.into());
         input.import_source = Some(req.file_name.clone());
         let b = create_with_layers(conn, &input, &item.strata, &item.pipes).map_err(|e| {
             DbError::Invalid(format!(
@@ -114,25 +131,36 @@ pub fn import_batch(
                 i + 1
             ))
         })?;
-        // The original workbook is listed under each borewell's Files (one shared copy).
+        for photo in &item.photos {
+            attachments::add_phone_photo(conn, data_dir, &b.id, &photo.data_base64)?;
+        }
+        // The original file is listed under each borewell's Files (one shared copy).
         if let Some(stored) = &stored_path {
             conn.execute(
                 "INSERT INTO files (id, borewell_id, kind, file_path, original_name, created_at)
-                 VALUES (?1, ?2, 'excel', ?3, ?4, ?5)",
-                params![new_id(), b.id, stored, req.file_name, now()],
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    new_id(),
+                    b.id,
+                    if from_phone { "other" } else { "excel" },
+                    stored,
+                    req.file_name,
+                    now()
+                ],
             )?;
         }
         if !item.notes.is_empty() {
+            let notes = item.notes.join(" ");
             record_history(
                 conn,
                 "borewell",
                 &b.id,
                 "import",
-                &format!(
-                    "Notes from reading {}: {}",
-                    req.file_name,
-                    item.notes.join(" ")
-                ),
+                &if from_phone {
+                    notes
+                } else {
+                    format!("Notes from reading {}: {notes}", req.file_name)
+                },
                 None,
                 None,
             )?;

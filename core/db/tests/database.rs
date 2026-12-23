@@ -770,6 +770,7 @@ fn an_excel_import_is_saved_as_one_batch_or_not_at_all() {
         strata: vec![layer(0.0, 20.0, "clay")],
         pipes: vec![],
         notes: vec![],
+        photos: vec![],
     };
     let mut bad_input = input("");
     bad_input.owner_name = "No ID".into();
@@ -963,6 +964,7 @@ fn an_imported_excel_file_is_kept_under_every_borewell_it_created() {
         strata: vec![layer(0.0, 20.0, "clay")],
         pipes: vec![],
         notes: vec![],
+        photos: vec![],
     };
     let req = ImportRequest {
         file_name: "Field logs.xlsx".into(),

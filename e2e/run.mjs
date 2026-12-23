@@ -658,6 +658,35 @@ try {
       .map(t => ({ name: t.textContent, y: Number(t.getAttribute('y')) }));   // 11 px text: baselines closer than that touch
     return { names: beside.map(t => t.name), covered: beside.flatMap((a, i) => beside.slice(i + 1).filter(o => Math.abs(a.y - o.y) < 11).map(o => a.name + ' / ' + o.name)) };`);
   check("The drawing keeps a layer's name clear of the pump and water labels", labels.names.includes("Sand 135–175") && labels.covered.length === 0, JSON.stringify(labels));
+
+  // ── Borewells recorded on the phone, shared as a file ──────────────────
+  const phone = await page(`
+    window.__STRATA_TEST_CHOOSE__ = () => ['${f.phoneFile}'];
+    const open = async () => {
+      location.hash = '#/'; await __t.wait(400); location.hash = '#/import'; await __t.wait(800);
+      __t.btn('Choose Excel files').click();
+      await __t.until(() => document.querySelectorAll('main tbody tr').length === 2, 15000);
+      return [...document.querySelectorAll('main tbody tr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim());
+    };
+    const rows = await open();
+    const at = document.querySelector('#i-location').value;
+    await __t.choose(document.querySelector('[aria-label="Soil type for Site Sand"]'), 'Coarse Sand');
+    (await __t.until(() => [...document.querySelectorAll('main button')].find(b => /^Import 2 borewells/.test(b.innerText) && !b.disabled))).click();
+    await __t.until(() => /See all borewells/.test(__t.text()), 15000);
+    const r = await __t.invoke('borewell_get', { id: '3f2b8c1e-5a4d-4e6f-8a7b-9c0d1e2f3a4b' });
+    const second = await __t.invoke('borewell_get', { id: '0b9d6c52-1c1f-4a55-9d0e-6a1f5b7c8d9e' });
+    const again = await open();
+    const off = [...document.querySelectorAll('main button')].find(b => /^Import 0 borewells/.test(b.innerText))?.disabled;
+    delete window.__STRATA_TEST_CHOOSE__;
+    const b = r.borewell;
+    return { rows, at, again, off, second: second.borewell.borewellId, layers: r.strata.map(l => [l.startDepth, l.endDepth, l.materialId, l.waterBearing].join(' ')).join('; '), pipes: r.pipes.length,
+      saved: [b.borewellId, b.importMethod, b.ownerPhone, b.latitude, b.locationSource, b.locationAccuracyM, b.drillingMethod].join(' | '),
+      photos: r.photos.map(p => p.filePath), files: r.files.map(x => x.kind + ':' + x.originalName), history: r.history.map(h => h.summary) };`);
+  check("A phone file is read: each borewell is a row, with its GPS position filled in", phone.rows.every((r) => /From the phone/.test(r)) && phone.at === "26.92, 80.94", JSON.stringify([phone.rows, phone.at]));
+  check("Borewells from the phone are saved with their details, GPS accuracy, layers and pipes",
+    phone.saved === "PHONE-1 | manual | 98390 12345 | 26.92 | gps | 12 | ROTARY" && phone.layers === "0 30 clay false; 30 90 coarse_sand true" && phone.pipes === 1 && phone.second === "PHONE-2", JSON.stringify([phone.saved, phone.layers, phone.pipes]));
+  check("…with their photos, the phone file and a note in the history", phone.photos.length === 1 && fs.existsSync(phone.photos[0]) && phone.files.join() === "other:strata-field-2026-12-22.strata-field.json" && phone.history.includes("Recorded on the phone (GPS ± 12 m)"), JSON.stringify([phone.photos, phone.files, phone.history]));
+  check("The same phone file again is shown as already imported", phone.again.every((r) => /Already in StrataField/.test(r)) && phone.off === true, JSON.stringify(phone.again));
 } catch (e) {
   check("Test run finished", false, String(e));
 } finally {

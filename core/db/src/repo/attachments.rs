@@ -245,6 +245,34 @@ pub fn clean_parked(data_dir: &Path, oldest_backup_stamp: Option<&str>) -> Resul
     Ok(())
 }
 
+/// Stores a photo that came inside a phone file. It is always a JPEG: the phone makes it one.
+pub(crate) fn add_phone_photo(
+    conn: &Connection,
+    data_dir: &Path,
+    borewell_id: &str,
+    data_base64: &str,
+) -> Result<()> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_base64)
+        .map_err(|_| DbError::Invalid("A photo in the phone file is damaged.".into()))?;
+    let relative: PathBuf = [
+        "attachments",
+        &safe_folder_name(borewell_id),
+        &format!("{}.jpg", new_id()),
+    ]
+    .iter()
+    .collect();
+    let dest = data_dir.join(&relative);
+    std::fs::create_dir_all(dest.parent().expect("attachment path has a parent"))?;
+    std::fs::write(&dest, bytes)?;
+    conn.execute(
+        "INSERT INTO photos (id, borewell_id, file_path, caption, created_at) VALUES (?1, ?2, ?3, '', ?4)",
+        params![new_id(), borewell_id, relative.to_string_lossy().replace('\\', "/"), now()],
+    )?;
+    Ok(())
+}
+
 pub(crate) fn copy_in(data_dir: &Path, borewell_id: &str, source: &Path) -> Result<String> {
     if !source.is_file() {
         return Err(DbError::Invalid(format!(

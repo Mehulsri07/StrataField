@@ -261,12 +261,22 @@ pub fn import_save(
 ) -> Res<ImportResult> {
     if let Some(source) = &request.source_path {
         let source = PathBuf::from(source);
-        guard::has_extension(&source, guard::SPREADSHEETS, "an Excel file")?;
+        if request.import_method.as_deref() == Some("manual") {
+            guard::has_extension(&source, guard::FIELD_FILES, "a phone file")?;
+        } else {
+            guard::has_extension(&source, guard::SPREADSHEETS, "an Excel file")?;
+        }
         guard::chosen_by_user(&app, &source)?;
     }
     write(&state, |db, tx| {
         repo::import_batch(tx, db.data_dir(), &request)
     })
+}
+
+/// Which of these ids (from a phone file) are already here, the Recycle bin included.
+#[tauri::command]
+pub fn borewells_existing(state: State<AppState>, ids: Vec<String>) -> Res<Vec<String>> {
+    read(&state, |_, c| borewells::existing(c, &ids))
 }
 
 // ── Cross-sections ──────────────────────────────────────────────────────
@@ -454,11 +464,13 @@ pub fn photo_metadata(app: AppHandle, path: String) -> Res<crate::photo::PhotoMe
     crate::photo::read(&path)
 }
 
-/// Reads a spreadsheet the user chose, so the screens can parse it. Only spreadsheet files are allowed.
+/// Reads a spreadsheet or phone file the user chose, so the screens can parse it. No other files are allowed.
 #[tauri::command]
 pub fn read_spreadsheet(app: AppHandle, path: String) -> Res<tauri::ipc::Response> {
     let p = PathBuf::from(&path);
-    guard::has_extension(&p, guard::SPREADSHEETS, "an Excel file")?;
+    if guard::has_extension(&p, guard::FIELD_FILES, "").is_err() {
+        guard::has_extension(&p, guard::SPREADSHEETS, "an Excel file")?;
+    }
     guard::chosen_by_user(&app, &p)?;
     std::fs::read(&p)
         .map(tauri::ipc::Response::new)

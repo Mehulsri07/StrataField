@@ -71,6 +71,8 @@ export const api = {
     /** Saves the borewell with its layers and pipes in one go: all of it, or nothing. */
     create: (input: BorewellInput, strata: Partial<StrataLayer>[] = [], pipes: Partial<PipeSegment>[] = []) =>
       invoke<Borewell>("borewell_create", { input, strata, pipes }),
+    /** Which of these ids are already here, the Recycle bin included. */
+    exists: (ids: string[]) => invoke<string[]>("borewells_existing", { ids }),
     update: (id: string, input: BorewellInput) => invoke<Borewell>("borewell_update", { id, input }),
     /** Moves to the Recycle bin. */
     remove: (id: string) => invoke<void>("borewell_delete", { id }),
@@ -147,7 +149,7 @@ export const api = {
   /** Places matching what was typed, nearest Lucknow first. Needs internet; empty when nothing is found. */
   searchPlaces: (query: string) => invoke<Place[]>("place_search", { query }),
 
-  /** The bytes of an Excel or CSV file the user chose. */
+  /** The bytes of an Excel, CSV or phone file the user chose. */
   readSpreadsheet: (path: string) => invoke<ArrayBuffer>("read_spreadsheet", { path }),
 
   /** Versions, counts, backup status and recent errors, for "Copy details for support". */
@@ -232,5 +234,5 @@ export const files = {
   src: (path: string) => (isPreview ? "" : convertFileSrc(path)),
   photoFilters: [{ name: "Photos", extensions: ["jpg", "jpeg", "png", "heic", "webp"] }],
   documentFilters: [{ name: "Documents", extensions: ["pdf", "xlsx", "xls", "xlsm", "csv", "doc", "docx"] }],
-  excelFilters: [{ name: "Excel drilling logs", extensions: ["xlsx", "xls", "xlsm", "csv"] }],
+  importFilters: [{ name: "Drilling logs and phone files", extensions: ["xlsx", "xls", "xlsm", "csv", "json"] }],
 };

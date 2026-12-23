@@ -115,7 +115,7 @@ export function BorewellDetail() {
       )}
 
       <Tabs defaultValue="overview">
-        <TabsList variant="line" className={isPhone ? "max-w-full justify-start overflow-x-auto" : undefined}>
+        <TabsList variant="line" className={isPhone ? "max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]" : undefined}>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="layers">Layers &amp; pipes ({r.strata.length})</TabsTrigger>
           <TabsTrigger value="water">Water ({r.waterReadings.length})</TabsTrigger>

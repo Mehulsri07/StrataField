@@ -1,3 +1,4 @@
+import { isPhone } from "@/lib/platform";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { HashRouter } from "react-router-dom";
@@ -29,7 +30,8 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
             <ScreenError><App /></ScreenError>
           </HashRouter>
         </DataProvider>
-        <Toaster position="bottom-right" richColors closeButton />
+        {/* On the phone, at the top: the bottom bar stays free, and the phone's status bar uncovered. */}
+        <Toaster position={isPhone ? "top-center" : "bottom-right"} mobileOffset={{ top: "calc(env(safe-area-inset-top) + 8px)" }} richColors closeButton />
       </TooltipProvider>
     </ThemeProvider>
   </React.StrictMode>,

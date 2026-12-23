@@ -20,6 +20,9 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
+    // "Use my position" on the phone's New borewell form.
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_geolocation::init());
     let app = builder
         .setup(|app| {
             let locations = state::Locations::for_platform(app)?;
@@ -71,6 +74,7 @@ pub fn run() {
             commands::file_add,
             commands::attachment_remove,
             commands::import_save,
+            commands::borewells_existing,
             commands::history_recent,
             commands::sections_list,
             commands::section_save,

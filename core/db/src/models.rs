@@ -65,6 +65,8 @@ pub struct Borewell {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BorewellInput {
+    /// Only for borewells recorded on the phone: the permanent id they were given there.
+    pub id: Option<String>,
     pub project: String,
     pub borewell_id: String,
     pub owner_name: String,
