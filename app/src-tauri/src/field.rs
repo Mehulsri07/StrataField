@@ -14,8 +14,12 @@ fn folder(data_dir: &Path) -> PathBuf {
     data_dir.join("field")
 }
 
-/// Ids name files, so only a plain lowercase UUID is accepted.
 fn path_of(data_dir: &Path, id: &str) -> Res<PathBuf> {
+    record_path(&folder(data_dir), id)
+}
+
+/// Ids name files, so only a plain lowercase UUID is accepted.
+pub fn record_path(folder: &Path, id: &str) -> Res<PathBuf> {
     let ok = id.len() == 36
         && id.bytes().enumerate().all(|(i, b)| match i {
             8 | 13 | 18 | 23 => b == b'-',
@@ -24,7 +28,7 @@ fn path_of(data_dir: &Path, id: &str) -> Res<PathBuf> {
     if !ok {
         return Err("This borewell's id is not valid.".into());
     }
-    Ok(folder(data_dir).join(format!("{id}.json")))
+    Ok(folder.join(format!("{id}.json")))
 }
 
 fn read_file(path: &Path) -> Res<Value> {
@@ -33,7 +37,7 @@ fn read_file(path: &Path) -> Res<Value> {
 }
 
 /// Writes beside the old file, then swaps it in, so a crash leaves one whole record.
-fn write_file(path: &Path, record: &Value) -> Res<()> {
+pub fn write_file(path: &Path, record: &Value) -> Res<()> {
     let temp = path.with_extension("tmp");
     (|| -> std::io::Result<()> {
         std::fs::create_dir_all(path.parent().expect("records have a folder"))?;
@@ -45,7 +49,7 @@ fn write_file(path: &Path, record: &Value) -> Res<()> {
     .map_err(|e| format!("Could not save the borewell: {e}"))
 }
 
-fn is_sent(record: &Value) -> bool {
+pub fn is_sent(record: &Value) -> bool {
     record["status"] == "sent"
 }
 
@@ -59,7 +63,7 @@ fn photos_mut(record: &mut Value) -> impl Iterator<Item = &mut Value> {
 
 /// Every record, newest first, without the photo contents (they are large; `get` has them).
 /// Also returns what was wrong with any file that could not be read; those files are kept.
-fn list(data_dir: &Path) -> Res<(Vec<Value>, Vec<String>)> {
+pub fn list(data_dir: &Path) -> Res<(Vec<Value>, Vec<String>)> {
     let entries = match std::fs::read_dir(folder(data_dir)) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((vec![], vec![])),
@@ -82,11 +86,11 @@ fn list(data_dir: &Path) -> Res<(Vec<Value>, Vec<String>)> {
     Ok((records, damaged))
 }
 
-fn get(data_dir: &Path, id: &str) -> Res<Value> {
+pub fn get(data_dir: &Path, id: &str) -> Res<Value> {
     read_file(&path_of(data_dir, id)?)
 }
 
-fn save(data_dir: &Path, record: &Value) -> Res<()> {
+pub fn save(data_dir: &Path, record: &Value) -> Res<()> {
     let path = path_of(data_dir, record["id"].as_str().unwrap_or_default())?;
     if path.exists() && read_file(&path).is_ok_and(|old| is_sent(&old)) {
         return Err("This borewell was already sent to the computer. Correct it there.".into());
@@ -108,7 +112,7 @@ fn delete(data_dir: &Path, id: &str) -> Res<()> {
     std::fs::remove_file(path).map_err(|e| format!("Could not delete the borewell: {e}"))
 }
 
-fn mark_sent(data_dir: &Path, ids: &[String]) -> Res<()> {
+pub fn mark_sent(data_dir: &Path, ids: &[String]) -> Res<()> {
     for id in ids {
         let path = path_of(data_dir, id)?;
         let mut record = read_file(&path)?;
@@ -119,7 +123,7 @@ fn mark_sent(data_dir: &Path, ids: &[String]) -> Res<()> {
 }
 
 /// Deletes sent records that are now in the read-only copy, and returns their ids.
-fn clear_imported(data_dir: &Path, ids_in_copy: &[String]) -> Res<Vec<String>> {
+pub fn clear_imported(data_dir: &Path, ids_in_copy: &[String]) -> Res<Vec<String>> {
     let mut gone = vec![];
     for id in ids_in_copy {
         let Ok(path) = path_of(data_dir, id) else {

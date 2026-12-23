@@ -298,3 +298,11 @@
     opacity: 1;
 }
 
+/* While the phone scans the pairing code, the camera shows from behind the page. */
+html.scanning, html.scanning body {
+    background: transparent;
+}
+html.scanning #root {
+    visibility: hidden;
+}
+

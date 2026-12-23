@@ -830,6 +830,17 @@ function PhonePhotos({ photos, onChange }: { photos: FieldPhoto[]; onChange?: (c
     }
     setBusy(false);
   };
+  // Android refuses without a word once the camera was not allowed: the pick just counts as cancelled.
+  useEffect(() => {
+    const input = camera.current;
+    if (!input || isPreview) return;
+    const explain = async () => {
+      const { checkPermissions } = await import("@tauri-apps/plugin-barcode-scanner");
+      if (await checkPermissions() !== "granted") toast.error(text.phone.cameraDenied);
+    };
+    input.addEventListener("cancel", explain);
+    return () => input.removeEventListener("cancel", explain);
+  }, []);
   return (
     <Panel title={text.phone.photos} bodyClassName="grid gap-4">
       {onChange && (

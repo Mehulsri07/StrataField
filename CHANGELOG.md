@@ -6,6 +6,18 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 ## [Unreleased]
 
 ### New
+- **StrataField on the phone.** There is now an Android app (Android 8 or later) to take to the
+  site. It holds a copy of every borewell to look up without internet: search, the map, and each
+  borewell's drawing, layers, pipes and water readings.
+- **Record a borewell on site.** On the phone, **New** takes the details, layers and pipes, photos
+  from the camera, and the exact position from the phone's GPS.
+- **Sync with the computer.** At home, one button on the phone sends its new borewells to the
+  computer and brings back a new copy of everything. Pair the phone once, in **Settings → Phone**.
+  Both must be on the same Wi-Fi with StrataField open on the computer. Without Wi-Fi, the phone can
+  save its borewells as a file instead.
+- **Borewells from the phone are checked before they are added.** They wait at the top of the
+  **Import** screen, with the same checks as an Excel log. Nothing is added until you press Import,
+  and the phone keeps each borewell until the computer has it.
 - **The owner's phone number.** A borewell can now have its owner's phone number, under the
   owner's name. Search finds the borewell by it, typed with or without spaces, so when an owner
   calls you can find their borewell from the number. It is also in the Excel export.

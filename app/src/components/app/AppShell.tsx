@@ -43,6 +43,14 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [navigate]);
 
+  // On the computer: say when the phone has sent something. The Import screen lists it by itself.
+  useEffect(() => {
+    if (isPhone || pathname === "/import") return;
+    return api.fromPhone.onArrival(() => toast.info(text.phone.arrived, {
+      id: "from-phone", duration: 15000, action: { label: text.phone.openImport, onClick: () => navigate("/import") },
+    }));
+  }, [pathname, navigate]);
+
   if (isPhone) {
     return (
       <div className="grid h-full grid-rows-[minmax(0,1fr)_auto]">

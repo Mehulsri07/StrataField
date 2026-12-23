@@ -116,7 +116,17 @@ export function buildFixtures(work) {
     recorded("0b9d6c52-1c1f-4a55-9d0e-6a1f5b7c8d9e", { borewellId: "PHONE-2", ownerName: "No Layers Yet", city: "Lucknow", date: "2026-12-21" }),
   ] }));
 
+  // Two the phone sent over Wi-Fi: they wait in the app's data folder, as the app itself writes them.
+  // Made near the end of the test, as they show up on the Import screen by themselves.
+  const waiting = path.join(work, "Strata", "from-phone");
+  const arrive = () => { fs.mkdirSync(waiting, { recursive: true }); for (const [id, borewellId] of [["7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d", "WIFI-1"], ["1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", "WIFI-2"]]) {
+    fs.writeFileSync(path.join(waiting, `${id}.json`), JSON.stringify({ format: "strata-field", version: 1, records: [
+      recorded(id, { borewellId, ownerName: "Wi-Fi Owner", city: "Lucknow", date: "2026-12-22", totalDepth: 50 }, { strata: [{ startDepth: 0, endDepth: 50, material: "Clay", materialId: "clay" }] }),
+    ] }));
+  } };
+
   return {
+    waiting, arrive,
     dataDir: path.join(work, "Strata"),
     legacyRoot,
     log: fwd(log),

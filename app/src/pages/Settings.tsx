@@ -266,6 +266,19 @@ export function OfflineMap() {
 
 function PhonePanel() {
   const [busy, setBusy] = useState(false);
+  const { bump } = useDataVersion();
+  const { ask, dialog } = useConfirm();
+  const paired = useLoad("pairing", () => api.phone.pairing());
+  const [code, setCode] = useState<string | null>(null);
+  const pair = async () => {
+    if (paired.data && !await ask({ title: text.phone.pairAsk, body: text.phone.pairAskBody, confirmLabel: text.phone.pairAnother })) return;
+    try {
+      setCode(await api.phone.pairNew());
+      bump();
+    } catch (e) {
+      toast.error(String(e));
+    }
+  };
   const saveCopy = async () => {
     try {
       const { save } = await import("@tauri-apps/plugin-dialog");
@@ -282,6 +295,26 @@ function PhonePanel() {
   return (
     <Panel title={text.phone.panelTitle} bodyClassName="grid gap-3">
       <p className="text-[13px] text-muted-foreground">{text.phone.copyIntro}</p>
+      <p className="text-[13px] text-muted-foreground">{text.phone.pairIntro}</p>
+      {code ? (
+        <div className="flex flex-wrap items-start gap-5">
+          {/* White on every theme, so the phone's camera can read it. */}
+          <img src={`data:image/svg+xml;utf8,${encodeURIComponent(code)}`} alt={text.phone.pairScan} className="size-60 rounded-md bg-white p-2" />
+          <div className="grid max-w-sm gap-3 text-[13px]">
+            <p className="font-medium">{text.phone.pairScan}</p>
+            <p className="text-muted-foreground">{text.phone.pairFirewall}</p>
+            <p className="text-muted-foreground">{text.phone.pairPrivate}</p>
+            <div><Button variant="outline" onClick={() => setCode(null)}>{text.phone.pairDone}</Button></div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant={paired.data ? "outline" : "default"} onClick={pair} disabled={isPreview}>{paired.data ? text.phone.pairAnother : text.phone.pairNew}</Button>
+          {paired.data && <span className="text-[13px] text-muted-foreground">{text.phone.pairedPc}</span>}
+        </div>
+      )}
+      {dialog}
+      <p className="text-[13px] text-muted-foreground">{text.phone.copyByFile}</p>
       <div><Button variant="outline" onClick={saveCopy} disabled={busy || isPreview}>{busy ? text.phone.saving : text.phone.saveCopy}</Button></div>
     </Panel>
   );

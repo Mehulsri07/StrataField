@@ -46,6 +46,19 @@ impl AppState {
         }
         Ok(DbRef(guard))
     }
+
+    /// Replaces the phone's read-only copy with the file `incoming`, which is used up.
+    /// If it is not a good copy, the old one stays and opens again.
+    pub fn install_copy(&self, incoming: &Path) -> Result<(), String> {
+        let data_dir = Path::new(&self.startup.data_folder);
+        let mut db = self.db.write().unwrap_or_else(|e| e.into_inner());
+        *db = None; // closes the old copy
+        let installed = strata_db::phone_copy::install(data_dir, incoming);
+        let _ = std::fs::remove_file(incoming);
+        let (reopened, _) = Database::open(data_dir).map_err(|e| e.to_string())?;
+        *db = Some(reopened);
+        installed.map_err(|e| e.to_string())
+    }
 }
 
 /// The open database, held for reading; used like `&Database`.
