@@ -2,7 +2,7 @@
  * Browser-preview answers for a few read-only commands, using sample data.
  * Loaded only when the screens run outside the app (see `isPreview` in api.ts).
  */
-import type { SearchFilters, StartupStatus } from "@strata/core";
+import type { FieldRecord, SearchFilters, StartupStatus } from "@strata/core";
 import { DEFAULT_MATERIALS } from "@strata/core";
 import { SAMPLE_BOREWELLS, samplePipes } from "./sample";
 
@@ -15,10 +15,20 @@ const startup: StartupStatus = {
   error: null,
 };
 
+/** Borewells "recorded on the phone" in the preview (`?phone`); gone when the page reloads. */
+const field = new Map<string, FieldRecord>();
+
 const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   app_info: () => ({ name: "StrataField", version: "preview" }),
   startup_status: () => startup,
   data_version: () => 1,
+  borewells_existing: () => [],
+  field_list: () => [...field.values()].reverse().map((r) => ({ ...r, photos: r.photos.map((p) => ({ ...p, dataBase64: "" })) })),
+  field_get: (args) => field.get(args.id as string),
+  field_save: (args) => { const r = args.record as FieldRecord; field.set(r.id, r); },
+  field_delete: (args) => { field.delete(args.id as string); },
+  field_mark_sent: (args) => { for (const id of args.ids as string[]) field.get(id)!.status = "sent"; },
+  field_clear_imported: () => [],
   materials_list: () => DEFAULT_MATERIALS,
   sections_list: () => [],
   history_recent: () => [],

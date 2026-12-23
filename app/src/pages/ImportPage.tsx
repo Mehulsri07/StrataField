@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import type { Borewell, BorewellInput, ExcelParseResult, LocationSource, Material, ParseAnomaly, StrataLayer } from "@strata/core";
-import { parseCoordinatePair, parseNumber, rememberedPlace, searchTries, splitPump } from "@strata/core";
+import type { Borewell, BorewellInput, ExcelParseResult, FieldRecord, LocationSource, Material, ParseAnomaly, StrataLayer } from "@strata/core";
+import { checkLayers, fieldRecordToImport, parseCoordinatePair, parseFieldFile, parseNumber, rememberedPlace, searchTries, splitPump } from "@strata/core";
 import { zoneWarning } from "@/lib/format";
 import type { ColumnMapping } from "@strata/core/parser";
 import { toast } from "sonner";
@@ -43,6 +43,8 @@ interface ImportFile {
   details: Details;
   /** For each soil name the parser did not recognise: the soil type chosen, or "" to keep it for later. */
   resolutions: Record<string, string>;
+  /** Set for a borewell recorded on the phone; `known` when it was imported before. */
+  phone?: { record: FieldRecord; known: boolean };
 }
 
 const KEEP = "__keep__";
@@ -97,8 +99,42 @@ function initialDetails(path: string, r: ExcelParseResult | null): Details {
   };
 }
 
+/** A phone file's borewells as rows, put through the same checks as an Excel log. */
+async function phoneRows(path: string, mats: Material[]): Promise<ImportFile[]> {
+  const records = parseFieldFile(new TextDecoder().decode(await api.readSpreadsheet(path)));
+  const known = new Set(await api.borewells.exists(records.map((r) => r.id)));
+  return records.map((record, log) => {
+    const b = record.borewell;
+    const strata = record.strata.map((l) => {
+      // The phone's soil types may be older than this computer's: one that is gone here has to be chosen again.
+      const m = mats.find((x) => x.id === l.materialId) ?? mats.find((x) => x.name.toLowerCase() === (l.material ?? "").trim().toLowerCase());
+      return { startDepth: l.startDepth ?? 0, endDepth: l.endDepth ?? 0, material: m?.name ?? l.material ?? "", materialId: m?.id ?? null, color: m?.color ?? l.color ?? "#9AA4AD", pattern: m?.pattern ?? l.pattern ?? "solid", remarks: l.remarks ?? "" };
+    });
+    const pipes = record.pipes.map((p) => ({ startDepth: p.startDepth ?? 0, endDepth: p.endDepth ?? 0, pipeType: p.pipeType ?? "plain" as const, pipeSubtype: p.pipeSubtype ?? null, originalLabel: "" }));
+    const gaps = checkLayers(strata as unknown as StrataLayer[], b.totalDepth).filter((i) => i.gap);
+    const result: ExcelParseResult = {
+      success: true, requiresManualReview: false, strata, pipes,
+      metadata: {
+        siteName: null, ownerName: b.ownerName ?? null, address: b.area ?? null, city: b.city ?? null, date: b.date || null, boreDia: b.boreDia ?? null, pipeDia: b.pipeDia ?? null,
+        totalDepth: b.totalDepth ?? null, waterLevel: b.waterLevel ?? null, pumpLowering: b.pumpLowering ?? null, pumpHp: b.pumpHp ?? null, pumpModel: null, detectedUnit: "ft",
+        location: b.latitude != null && b.longitude != null ? { latitude: b.latitude, longitude: b.longitude } : null,
+      },
+      anomalies: [
+        ...gaps.map((i) => ({ code: "DEPTH_GAP" as const, severity: "warning" as const, message: i.message })),
+        ...(b.waterLevel == null ? [{ code: "WATER_LEVEL_MISSING" as const, severity: "warning" as const, message: "" }] : []),
+      ],
+    };
+    return {
+      path, log, name: b.borewellId, rows: [], mapping: null, result, readError: null, include: !known.has(record.id), resolutions: {},
+      phone: { record, known: known.has(record.id) },
+      details: { ...initialDetails(path, result), borewellId: b.borewellId, zone: b.project ?? "", pumpMake: b.pumpMake ?? "", pumpModel: b.pumpModel ?? "", locationSource: b.locationSource ?? "typed" },
+    };
+  });
+}
+
 /** What the screen says about a file, as sentences; saved with the borewell so it can be read later. */
 function fileNotes(f: ImportFile): string[] {
+  if (f.phone) return fieldRecordToImport(f.phone.record).notes ?? [];
   return [
     ...(f.mapping ? ["The file was not in the usual layout, so its columns were chosen on the Import screen."] : []),
     ...(f.result?.metadata.detectedUnit === "m" ? ["The depths were in metres and were converted to feet."] : []),
@@ -117,7 +153,8 @@ const unknownNames = (r: ExcelParseResult | null) =>
   [...new Set((r?.strata ?? []).filter((l) => !l.materialId).map((l) => l.material.trim()).filter(Boolean))];
 
 function readable(f: ImportFile) {
-  return !!f.result?.success && f.result.strata.length > 0;
+  // A borewell from the phone may have no layers yet; it can still be imported.
+  return !!f.phone || !!f.result?.success && f.result.strata.length > 0;
 }
 
 export function ImportPage() {
@@ -132,15 +169,39 @@ export function ImportPage() {
   const [done, setDone] = useState<{ name: string; id: string; code: string; located: boolean }[] | null>(null);
   const mats = useMemo(() => materials.data ?? [], [materials.data]);
 
+  /** One row as it will be saved, with what was changed on this screen. */
+  const toImported = (f: ImportFile) => {
+    const d = f.details;
+    const num = (s: string) => parseNumber(s) ?? null;
+    const at = parseCoordinatePair(d.location);
+    const phone = f.phone && fieldRecordToImport(f.phone.record);
+    const borewell: BorewellInput = {
+      ...phone?.borewell,
+      borewellId: d.borewellId.trim(), ownerName: d.ownerName.trim(), project: d.zone.trim(), area: d.area, city: d.city, date: d.date,
+      totalDepth: num(d.totalDepth), waterLevel: num(d.waterLevel), boreDia: num(d.boreDia), pipeDia: num(d.pipeDia),
+      pumpMake: d.pumpMake.trim(), pumpModel: d.pumpModel.trim(), pumpHp: num(d.pumpHp), pumpLowering: num(d.pumpLowering),
+      latitude: at?.latitude ?? null, longitude: at?.longitude ?? null, locationSource: at ? d.locationSource : "unknown", importSource: f.name,
+      // A position corrected on this screen is no longer the phone's GPS fix.
+      ...(phone && { locationAccuracyM: at && d.locationSource === "gps" ? phone.borewell.locationAccuracyM : null }),
+    };
+    return {
+      borewell,
+      strata: (f.result?.strata ?? []).map((l, i) => ({ ...resolveLayer(l, f.resolutions, mats), ...(phone && { waterBearing: phone.strata[i].waterBearing ?? false }) })),
+      pipes: (f.result?.pipes ?? []).map((p, i) => ({ startDepth: p.startDepth, endDepth: p.endDepth, pipeType: p.pipeType, pipeSubtype: p.pipeSubtype, ...(phone && { diameter: phone.pipes[i].diameter ?? null }) })),
+      notes: fileNotes(f), photos: phone?.photos,
+    };
+  };
+
   const choose = async () => {
     try {
-      const paths = await files.choose({ title: "Choose Excel drilling logs", multiple: true, filters: files.excelFilters });
+      const paths = await files.choose({ title: "Choose Excel drilling logs", multiple: true, filters: files.importFilters });
       if (!paths.length) return;
       setBusy(true);
       const { readSheetRows, parseStrataRows, parseStrataLogs, guessMapping } = (parser ??= await import("@strata/core/parser"));
       const read = (await Promise.all(paths.filter((p) => !list.some((f) => f.path === p)).map(async (path): Promise<ImportFile[]> => {
         const one = (patch: Partial<ImportFile>): ImportFile => ({ path, log: 0, name: baseName(path), rows: [], mapping: null, result: null, readError: null, include: false, details: initialDetails(path, null), resolutions: {}, ...patch });
         try {
+          if (/\.json$/i.test(path)) return await phoneRows(path, await api.materials.list());
           const rows = readSheetRows(new Uint8Array(await api.readSpreadsheet(path)));
           const logs = parseStrataLogs(rows);
           if (!logs[0].success) {
@@ -155,7 +216,7 @@ export function ImportPage() {
             details: { ...initialDetails(path, result), borewellId: n ? `${stem(path)} ${n + 1}` : stem(path) },
           }));
         } catch (e) {
-          return [one({ readError: String(e) })];
+          return [one({ readError: e instanceof Error ? e.message : String(e) })];
         }
       }))).flat();
       setList([...list, ...read]);
@@ -181,25 +242,19 @@ export function ImportPage() {
     setBusy(true);
     const created: NonNullable<typeof done> = [];
     try {
-      for (const f of included) {
-        const d = f.details;
-        const num = (s: string) => parseNumber(s) ?? null;
-        const at = parseCoordinatePair(d.location);
-        const borewell: BorewellInput = {
-          borewellId: d.borewellId.trim(), ownerName: d.ownerName.trim(), project: d.zone.trim(), area: d.area, city: d.city, date: d.date,
-          totalDepth: num(d.totalDepth), waterLevel: num(d.waterLevel), boreDia: num(d.boreDia), pipeDia: num(d.pipeDia),
-          pumpMake: d.pumpMake.trim(), pumpModel: d.pumpModel.trim(), pumpHp: num(d.pumpHp), pumpLowering: num(d.pumpLowering),
-          latitude: at?.latitude ?? null, longitude: at?.longitude ?? null, locationSource: at ? d.locationSource : "unknown", importSource: f.name,
-        };
-        const strata = (f.result?.strata ?? []).map((l) => resolveLayer(l, f.resolutions, mats));
-        const pipes = (f.result?.pipes ?? []).map((p) => ({ startDepth: p.startDepth, endDepth: p.endDepth, pipeType: p.pipeType, pipeSubtype: p.pipeSubtype }));
-        const names = unknownNames(f.result);
+      // Each Excel log is an import of its own. The borewells of one phone file go in together, so
+      // that file (it has their photos inside) is kept once.
+      const batches = included.filter((f) => !f.phone).map((f) => [f]);
+      for (const path of new Set(included.filter((f) => f.phone).map((f) => f.path))) batches.push(included.filter((f) => f.phone && f.path === path));
+      for (const batch of batches) {
+        const [first] = batch;
+        const names = batch.flatMap((f) => unknownNames(f.result).map((nm) => [nm, f.resolutions[nm] && f.resolutions[nm] !== KEEP ? f.resolutions[nm] : ""] as const));
+        const borewells = batch.map(toImported);
         const res = await api.importExcel({
-          fileName: f.name, sourcePath: f.path, unrecognisedNames: names,
-          resolutions: Object.fromEntries(names.map((nm) => [nm, f.resolutions[nm] && f.resolutions[nm] !== KEEP ? f.resolutions[nm] : ""])),
-          borewells: [{ borewell, strata, pipes, notes: fileNotes(f) }],
+          fileName: first.phone ? baseName(first.path) : first.name, sourcePath: first.path, unrecognisedNames: [...new Set(names.map(([nm]) => nm))],
+          resolutions: Object.fromEntries(names), importMethod: first.phone ? "manual" : "excel", borewells,
         });
-        created.push({ name: f.name, id: res.borewellIds[0], code: borewell.borewellId!, located: !!at });
+        borewells.forEach(({ borewell }, i) => created.push({ name: batch[i].name, id: res.borewellIds[i], code: borewell.borewellId, located: borewell.latitude != null }));
       }
       bump();
       setDone(created);
@@ -231,7 +286,7 @@ export function ImportPage() {
     <Page className="max-w-[1400px]">
       <PageHeader
         title={text.pages.import.title}
-        sub="Add borewells from Excel drilling logs. Check each one before importing. The original file is kept with the borewell."
+        sub={text.pages.import.sub}
         actions={<>
           <Button variant="ghost" onClick={saveTemplate} disabled={isPreview}><FileSpreadsheet />Save an Excel template</Button>
           <Button variant="outline" onClick={choose} disabled={busy || isPreview}><Upload />{list.length ? "Add more files" : "Choose Excel files"}</Button>
@@ -284,16 +339,18 @@ export function ImportPage() {
                     const badPlace = d.location.trim() !== "" && !parseCoordinatePair(d.location);
                     return (
                       <tr key={`${file.path}#${file.log}`} className={cn("border-t border-border", i === current && "bg-accent")}>
-                        <td className="pl-3"><Checkbox checked={file.include} disabled={!ok} onCheckedChange={(v) => update(i, { include: !!v })} aria-label={`Import ${file.name}`} /></td>
+                        <td className="pl-3"><Checkbox checked={file.include} disabled={!ok || file.phone?.known} onCheckedChange={(v) => update(i, { include: !!v })} aria-label={`Import ${file.name}`} /></td>
                         <td className="w-[24%] max-w-0 py-2 pr-2">
                           <button type="button" className="block w-full min-w-0 text-left" onClick={() => setCurrent(i)} title="Show this file's details and drawing below">
                             <span className="block truncate text-[13px] font-medium">{file.name}</span>
                             <span className="block text-xs">
                               {!ok ? <span className="text-destructive">{file.rows.length ? "Choose the columns" : "Cannot be read"}</span>
+                                : file.phone?.known ? <span className="text-muted-foreground">{text.phone.already}</span>
                                 : same ? <span className="text-warn">Same as the first log</span>
                                 : file.mapping ? (file.include ? <span className="text-ok">Columns checked</span> : <span className="text-warn">Check the columns</span>)
                                 : notes > 0 || unknownNames(file.result).length ? <span className="text-warn">Needs a look</span>
                                 : <span className="text-ok">Ready</span>}
+                              {file.phone && !file.phone.known && <span className="text-muted-foreground"> · {text.phone.fromPhone}</span>}
                             </span>
                           </button>
                         </td>

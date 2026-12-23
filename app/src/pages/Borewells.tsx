@@ -12,6 +12,7 @@ import { Page, PageHeader } from "@/components/app/Page";
 import { BorewellStatus } from "@/components/app/BorewellStatus";
 import { LIST_SEARCH_KEY } from "@/components/app/nav";
 import { StrataStrip } from "@/components/geology/patterns";
+import { FieldRecords } from "@/components/app/FieldRecords";
 import { useLayerPopup } from "@/components/geology/useLayerPopup";
 import { api } from "@/lib/api";
 import { ALL_BOREWELLS, useBorewells, useLoad } from "@/lib/data";
@@ -118,6 +119,8 @@ export function Borewells() {
           </>
         }
       />
+
+      {isPhone && <FieldRecords />}
 
       <section className="min-w-0 rounded-md border border-border">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">

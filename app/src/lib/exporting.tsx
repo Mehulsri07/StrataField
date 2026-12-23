@@ -478,12 +478,13 @@ export async function buildSectionPdf(r: SectionReport): Promise<Uint8Array> {
 /**
  * Asks where to save and writes the file. Resolves to the saved path, or null if the user cancelled.
  */
-export async function saveFile(suggestedName: string, kind: "pdf" | "excel" | "png", bytes: Uint8Array): Promise<string | null> {
+export async function saveFile(suggestedName: string, kind: "pdf" | "excel" | "png" | "phone", bytes: Uint8Array): Promise<string | null> {
   if (isPreview) throw new Error("Saving files works in the StrataField app, not in the browser preview.");
   const filters = {
     pdf: [{ name: "PDF report", extensions: ["pdf"] }],
     excel: [{ name: "Excel workbook", extensions: ["xlsx"] }],
     png: [{ name: "Picture", extensions: ["png"] }],
+    phone: [{ name: "Phone file", extensions: ["json"] }],
   }[kind];
   // The end-to-end test stands in for the Save dialog, only in builds made for it.
   const testSave = import.meta.env.VITE_E2E === "1" ? (window as { __STRATA_TEST_SAVE__?: (name: string) => string | null }).__STRATA_TEST_SAVE__ : undefined;

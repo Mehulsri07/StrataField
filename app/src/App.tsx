@@ -36,6 +36,7 @@ export default function App() {
         <Route path="map" element={<MapPage />} />
         <Route path="section" element={pcOnly(<SectionPage />)} />
         <Route path="new" element={<BorewellForm key="new" mode="new" />} />
+        <Route path="field/:id" element={isPhone ? <BorewellForm key="field" mode="field" /> : <Navigate to="/borewells" replace />} />
         <Route path="import" element={pcOnly(<ImportPage />)} />
         <Route path="locate" element={pcOnly(<LocatePage />)} />
         <Route path="export" element={pcOnly(<ExportPage />)} />

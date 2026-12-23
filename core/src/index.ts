@@ -14,3 +14,4 @@ export * from './waterMap';
 export * from './section';
 export * from './elevation';
 export * from './places';
+export * from './field/fieldRecord';

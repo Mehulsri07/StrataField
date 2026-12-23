@@ -103,12 +103,26 @@ export function buildFixtures(work) {
   const pdf = path.join(files, "site-notes.pdf");
   fs.writeFileSync(pdf, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
 
+  // Two borewells recorded on the phone: one with GPS, a photo and a soil name this computer does not know.
+  const phoneFile = path.join(files, "strata-field-2026-12-22.strata-field.json");
+  const recorded = (id, borewell, more = {}) => ({ id, createdAt: "2026-12-22T10:00:00.000Z", status: "sent", borewell, accuracyM: null, strata: [], pipes: [], photos: [], ...more });
+  fs.writeFileSync(phoneFile, JSON.stringify({ format: "strata-field", version: 1, records: [
+    recorded("3f2b8c1e-5a4d-4e6f-8a7b-9c0d1e2f3a4b",
+      { borewellId: "PHONE-1", ownerName: "Phone Owner", ownerPhone: "98390 12345", area: "Jankipuram", city: "Lucknow", date: "2026-12-20", latitude: 26.92, longitude: 80.94, locationSource: "gps", locationAccuracyM: 12, totalDepth: 90, waterLevel: 40, drillingMethod: "ROTARY" },
+      { accuracyM: 12,
+        strata: [{ startDepth: 0, endDepth: 30, material: "Clay", materialId: "clay" }, { startDepth: 30, endDepth: 90, material: "Site Sand", materialId: "custom-gone", waterBearing: true }],
+        pipes: [{ startDepth: 0, endDepth: 90, pipeType: "plain", pipeSubtype: "PLAIN" }],
+        photos: [{ name: "site.jpg", dataBase64: fs.readFileSync(photo).toString("base64") }] }),
+    recorded("0b9d6c52-1c1f-4a55-9d0e-6a1f5b7c8d9e", { borewellId: "PHONE-2", ownerName: "No Layers Yet", city: "Lucknow", date: "2026-12-21" }),
+  ] }));
+
   return {
     dataDir: path.join(work, "Strata"),
     legacyRoot,
     log: fwd(log),
     otherLog: fwd(otherLog),
     twoLogs: fwd(twoLogs),
+    phoneFile: fwd(phoneFile),
     photo: fwd(photo),
     pdf: fwd(pdf),
     saved: path.join(work, "saved"),

@@ -7,7 +7,7 @@ import { convertFileSrc, invoke as tauriInvoke, isTauri } from "@tauri-apps/api/
 import type {
   Attachment, BackupInfo, Borewell, BorewellInput, BorewellListItem, BorewellRecord, ImportRequest,
   ImportResult, LegacyImportReport, Material, Photo, PipeSegment, Project, SearchFilters, Section,
-  StartupStatus, StrataLayer, WaterReading, Place, HistoryEntry,
+  FieldRecord, StartupStatus, StrataLayer, WaterReading, Place, HistoryEntry,
 } from "@strata/core";
 
 export interface SecondCopy {
@@ -71,6 +71,8 @@ export const api = {
     /** Saves the borewell with its layers and pipes in one go: all of it, or nothing. */
     create: (input: BorewellInput, strata: Partial<StrataLayer>[] = [], pipes: Partial<PipeSegment>[] = []) =>
       invoke<Borewell>("borewell_create", { input, strata, pipes }),
+    /** Which of these ids are already here, the Recycle bin included. */
+    exists: (ids: string[]) => invoke<string[]>("borewells_existing", { ids }),
     update: (id: string, input: BorewellInput) => invoke<Borewell>("borewell_update", { id, input }),
     /** Moves to the Recycle bin. */
     remove: (id: string) => invoke<void>("borewell_delete", { id }),
@@ -147,7 +149,7 @@ export const api = {
   /** Places matching what was typed, nearest Lucknow first. Needs internet; empty when nothing is found. */
   searchPlaces: (query: string) => invoke<Place[]>("place_search", { query }),
 
-  /** The bytes of an Excel or CSV file the user chose. */
+  /** The bytes of an Excel, CSV or phone file the user chose. */
   readSpreadsheet: (path: string) => invoke<ArrayBuffer>("read_spreadsheet", { path }),
 
   /** Versions, counts, backup status and recent errors, for "Copy details for support". */
@@ -177,6 +179,19 @@ export const api = {
     saveCopy: (path: string) => invoke<string>("phone_copy_save", { path }),
     /** On the phone: replaces this phone's copy with the file at `path`. */
     loadCopy: (path: string) => invoke<void>("phone_copy_load", { path }),
+  },
+
+  /** Borewells recorded on this phone that are not in its copy yet. */
+  field: {
+    /** Newest first. Photo contents are left out (""); `get` has them. */
+    list: () => invoke<FieldRecord[]>("field_list"),
+    get: (id: string) => invoke<FieldRecord>("field_get", { id }),
+    save: (record: FieldRecord) => invoke<void>("field_save", { record }),
+    /** Only for borewells that have not been sent. */
+    remove: (id: string) => invoke<void>("field_delete", { id }),
+    markSent: (ids: string[]) => invoke<void>("field_mark_sent", { ids }),
+    /** Deletes sent borewells that are now in the copy; resolves to their ids. */
+    clearImported: (idsInCopy: string[]) => invoke<string[]>("field_clear_imported", { idsInCopy }),
   },
 
   /** Date and GPS position saved inside a photo (empty when the camera saved none). */
@@ -219,5 +234,5 @@ export const files = {
   src: (path: string) => (isPreview ? "" : convertFileSrc(path)),
   photoFilters: [{ name: "Photos", extensions: ["jpg", "jpeg", "png", "heic", "webp"] }],
   documentFilters: [{ name: "Documents", extensions: ["pdf", "xlsx", "xls", "xlsm", "csv", "doc", "docx"] }],
-  excelFilters: [{ name: "Excel drilling logs", extensions: ["xlsx", "xls", "xlsm", "csv"] }],
+  importFilters: [{ name: "Drilling logs and phone files", extensions: ["xlsx", "xls", "xlsm", "csv", "json"] }],
 };
