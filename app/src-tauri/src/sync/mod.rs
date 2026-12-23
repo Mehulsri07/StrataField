@@ -3,6 +3,11 @@
 //! The computer shows a QR code with its address and a key; the phone scans it once. While
 //! StrataField is open on the computer it listens on `SYNC_PORT`, and answers only messages
 //! sealed with that key.
+//!
+//! One message is one connection. The phone greets with `greeting`; the computer answers with one
+//! status byte. Only after `OK` does the phone send its sealed message, and the computer answers
+//! with a status byte, the length (8 bytes) and the sealed answer. So a device without the key
+//! never gets more than `GREETING` bytes read.
 
 // Each device uses one side; the tests use both.
 #[cfg(any(mobile, test))]
@@ -20,6 +25,60 @@ use tauri::State;
 
 #[cfg_attr(mobile, allow(dead_code))]
 pub const SYNC_PORT: u16 = 47210;
+
+/// Larger messages are refused unread. One borewell with a dozen photos is about 10 MB.
+pub const MAX_MESSAGE: u64 = 100 * 1024 * 1024;
+
+pub const OK: u8 = 0;
+/// Not sealed with the paired phone's key.
+pub const REFUSED: u8 = 1;
+/// Something went wrong on the computer; the phone keeps its borewells and can try again.
+pub const FAILED: u8 = 2;
+pub const TOO_LARGE: u8 = 3;
+
+/// A sealed greeting: nonce (24), kind of message (1), its length (8), seal (16).
+pub const GREETING: usize = 49;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Send,
+    Copy,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Send => "send",
+            Kind::Copy => "copy",
+        }
+    }
+}
+
+#[cfg_attr(desktop, allow(dead_code))]
+pub fn greeting(key: &[u8; 32], kind: Kind, length: u64) -> Vec<u8> {
+    let plain = [&[kind as u8][..], &length.to_le_bytes()].concat();
+    crypto::seal(key, b"greeting", &plain)
+}
+
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn read_greeting(key: &[u8; 32], sealed: &[u8]) -> Option<(Kind, u64)> {
+    let plain = crypto::open(key, b"greeting", sealed).ok()?;
+    let (kind, length) = plain.split_first()?;
+    let kind = [Kind::Send, Kind::Copy]
+        .into_iter()
+        .find(|k| *k as u8 == *kind)?;
+    Some((kind, u64::from_le_bytes(length.try_into().ok()?)))
+}
+
+/// What the computer says about the borewells in a message.
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Received {
+    /// On the computer as sent, waiting or imported.
+    pub received: Vec<String>,
+    /// Imported before in another version, so what was sent now is NOT on the computer.
+    pub already_imported: Vec<String>,
+}
 
 /// What the QR code holds. Kept in `<data folder>/pairing.json` on both devices, not in the
 /// database: that is copied to the phone and to backups, and the key must not go with it.

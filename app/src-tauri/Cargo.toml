@@ -25,7 +25,7 @@ tauri = { version = "2", features = ["protocol-asset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 strata_db = { path = "../../core/db" }
-tokio = { version = "1", features = ["time", "sync", "net", "rt"] }
+tokio = { version = "1", features = ["time", "sync", "net", "rt", "io-util"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 kamadak-exif = "0.6"
@@ -39,7 +39,7 @@ base64 = "0.23"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "json", "query"] }
-tiny_http = { version = "0.12.0", default-features = false }
+sha2 = "0.10"
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 
 # On the phone, rustls avoids cross-compiling OpenSSL.

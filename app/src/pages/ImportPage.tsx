@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Borewell, BorewellInput, ExcelParseResult, FieldRecord, LocationSource, Material, ParseAnomaly, StrataLayer } from "@strata/core";
 import { checkLayers, fieldRecordToImport, parseCoordinatePair, parseFieldFile, parseNumber, rememberedPlace, searchTries, splitPump } from "@strata/core";
@@ -160,6 +160,24 @@ function readable(f: ImportFile) {
   return !!f.phone || !!f.result?.success && f.result.strata.length > 0;
 }
 
+/**
+ * `more` added to the list. A phone borewell is listed once, though it can come both over Wi-Fi and
+ * in a file. One sent again over Wi-Fi after a correction takes the place of its earlier version.
+ */
+function withRows(now: ImportFile[], more: ImportFile[]) {
+  const list = [...now], replaced: string[] = [];
+  for (const row of more) {
+    const id = row.phone?.record.id;
+    const at = list.findIndex((f) => (id ? f.phone?.record.id === id : f.path === row.path && f.log === row.log));
+    if (at < 0) list.push(row);
+    else if (row.received && list[at].received && JSON.stringify(list[at].phone?.record) !== JSON.stringify(row.phone?.record)) {
+      list[at] = row;
+      replaced.push(row.name);
+    }
+  }
+  return { list, replaced };
+}
+
 export function ImportPage() {
   const navigate = useNavigate();
   const { bump } = useDataVersion();
@@ -167,6 +185,8 @@ export function ImportPage() {
   const existing = useBorewells();
   const zones = useLoad("projects", () => api.projects.list());
   const [list, setList] = useState<ImportFile[]>([]);
+  const latest = useRef(list);
+  useEffect(() => { latest.current = list; }, [list]);
   const [current, setCurrent] = useState(0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ name: string; id: string; code: string; located: boolean }[] | null>(null);
@@ -203,7 +223,9 @@ export function ImportPage() {
       const soils = await api.materials.list();
       const read = (await Promise.all(paths.map((path) => phoneRows(path, soils).catch((e): ImportFile[] =>
         [{ path, log: 0, name: baseName(path), rows: [], mapping: null, result: null, readError: e instanceof Error ? e.message : String(e), include: false, details: initialDetails(path, null), resolutions: {} }])))).flat();
-      setList((now) => [...now, ...read.filter((r) => !now.some((f) => f.path === r.path)).map((r) => ({ ...r, received: true }))]);
+      const rows = read.map((r) => ({ ...r, received: true }));
+      withRows(latest.current, rows).replaced.forEach((name) => toast.info(text.phone.replaced(name)));
+      setList((now) => withRows(now, rows).list);
     } catch (e) {
       toast.error(String(e));
     }
@@ -256,7 +278,8 @@ export function ImportPage() {
           return [one({ readError: e instanceof Error ? e.message : String(e) })];
         }
       }))).flat();
-      setList((now) => [...now, ...read]);
+      if (withRows(latest.current, read).list.length < latest.current.length + read.length) toast.info(text.phone.listed);
+      setList((now) => withRows(now, read).list);
       setDone(null);
     } catch (e) {
       toast.error(String(e));
@@ -265,7 +288,7 @@ export function ImportPage() {
     }
   };
 
-  const update = (i: number, patch: Partial<ImportFile>) => setList(list.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  const update = (i: number, patch: Partial<ImportFile>) => setList((now) => now.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   const detail = (i: number, patch: Partial<Details>) => update(i, { details: { ...list[i].details, ...patch } });
   const [zoneForAll, setZoneForAll] = useState("");
   /** The row whose location is being picked on the map. */
@@ -292,10 +315,11 @@ export function ImportPage() {
           resolutions: Object.fromEntries(names), importMethod: first.phone ? "manual" : "excel", borewells,
         });
         borewells.forEach(({ borewell }, i) => created.push({ name: batch[i].name, id: res.borewellIds[i], code: borewell.borewellId, located: borewell.latitude != null }));
+        // At once, so that trying again after a later one fails does not repeat these.
+        setList((now) => now.filter((f) => !batch.includes(f)));
       }
       bump();
       setDone(created);
-      setList((now) => now.filter((f) => !included.includes(f)));
       toast.success(created.length === 1 ? "1 borewell imported" : `${created.length} borewells imported`);
     } catch (e) {
       toast.error(`${String(e)}${created.length ? ` (${created.length} imported before this one)` : ""}`);

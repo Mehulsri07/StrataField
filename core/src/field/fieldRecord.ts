@@ -9,6 +9,8 @@ export interface FieldRecord {
   id: string;
   createdAt: string; // ISO datetime
   status: 'unsent' | 'sent';
+  /** Sent only by being saved as a file, which may not have reached the computer. */
+  by?: 'file';
   borewell: BorewellInput;
   /** How close the phone's GPS said the position is, in metres; null when it is not from GPS. */
   accuracyM: number | null;

@@ -43,7 +43,12 @@ pub fn make(db: &Database, dest: &Path) -> Result<PathBuf> {
 /// checked first and put in place with a rename, so on any error the old copy stays as it was.
 pub fn install(data_dir: &Path, new_copy: &Path) -> Result<()> {
     let version = backup::verify(new_copy)?;
-    if version == 0 || version > schema::LATEST_VERSION {
+    if version > schema::LATEST_VERSION {
+        return Err(DbError::Invalid(
+            "The computer has a newer StrataField than this phone. Update the app on the phone, then sync again.".into(),
+        ));
+    }
+    if version == 0 {
         return Err(DbError::Invalid(
             "This file is not a copy from this version of StrataField. Make a new copy on the computer.".into(),
         ));

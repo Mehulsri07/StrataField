@@ -186,7 +186,7 @@ export const api = {
     /** On the phone: keeps the code scanned from the computer's screen. */
     pairWith: (code: string) => invoke<void>("phone_pair_with", { code }),
     /** On the phone: sends what was recorded here, then fetches the copy. */
-    sync: () => invoke<{ sent: number; borewellsInCopy: number; cleared: number }>("phone_sync"),
+    sync: () => invoke<{ sent: number; problems: string[]; borewellsInCopy: number; cleared: number }>("phone_sync"),
   },
 
   /** On the computer: borewells the phone sent over Wi-Fi that are not imported yet. */
@@ -210,6 +210,7 @@ export const api = {
     save: (record: FieldRecord) => invoke<void>("field_save", { record }),
     /** Only for borewells that have not been sent. */
     remove: (id: string) => invoke<void>("field_delete", { id }),
+    /** After saving them in a file for the computer. */
     markSent: (ids: string[]) => invoke<void>("field_mark_sent", { ids }),
     /** Deletes sent borewells that are now in the copy; resolves to their ids. */
     clearImported: (idsInCopy: string[]) => invoke<string[]>("field_clear_imported", { idsInCopy }),

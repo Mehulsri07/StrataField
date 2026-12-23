@@ -7,6 +7,7 @@ import { Page, PageHeader, Panel } from "@/components/app/Page";
 import { OfflineMap } from "@/pages/Settings";
 import { api, files, isPreview } from "@/lib/api";
 import { useDataVersion, useLoad } from "@/lib/data";
+import { unsavedChange } from "@/lib/field";
 import { formatWhen } from "@/lib/format";
 import { text } from "@/text";
 
@@ -33,7 +34,7 @@ function Sync() {
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Stays on screen, unlike a message: it says what to do next. */
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; message: string; problems?: string[] } | null>(null);
   const [last, setLast] = useState(() => localStorage.getItem(LAST_SYNC_KEY));
 
   const pair = async () => {
@@ -58,11 +59,13 @@ function Sync() {
     setBusy(true);
     setResult(null);
     try {
-      const { sent, borewellsInCopy } = await api.phone.sync();
+      const unsaved = unsavedChange(await api.field.list());
+      if (unsaved) throw text.phone.unsavedFirst(unsaved);
+      const { sent, problems, borewellsInCopy } = await api.phone.sync();
       const now = new Date().toISOString();
       localStorage.setItem(LAST_SYNC_KEY, now);
       setLast(now);
-      setResult({ ok: true, message: text.phone.synced(sent, borewellsInCopy) });
+      setResult({ ok: true, message: text.phone.synced(sent, borewellsInCopy), problems });
     } catch (e) {
       setResult({ ok: false, message: String(e) });
     } finally {
@@ -79,6 +82,7 @@ function Sync() {
         <Button variant={paired.data ? "ghost" : "default"} className="min-h-12" onClick={pair} disabled={busy || isPreview}>{paired.data ? text.phone.pairAnother : text.phone.pairWith}</Button>
       </div>
       {result && <p role="status" className={result.ok ? "text-sm text-ok" : "text-sm text-destructive"}>{result.message}</p>}
+      {result?.problems?.map((p) => <p key={p} className="text-sm text-destructive">{p}</p>)}
       {last && <p className="text-xs text-muted-foreground">{text.phone.lastSynced(formatWhen(last))}</p>}
       {scanning && <ScanOverlay />}
     </Panel>
@@ -114,6 +118,11 @@ function ShareRecorded() {
   const recorded = useLoad("field-records", () => api.field.list());
   const ids = (recorded.data ?? []).map((r) => r.id);
   const share = async () => {
+    const unsaved = unsavedChange(recorded.data ?? []);
+    if (unsaved) {
+      toast.error(text.phone.unsavedFirst(unsaved));
+      return;
+    }
     setBusy(true);
     try {
       const records = await Promise.all(ids.map((id) => api.field.get(id)));

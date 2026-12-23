@@ -690,6 +690,15 @@ try {
 
   // ── Borewells the phone sent over Wi-Fi: listed by themselves, removed only after asking ──
   f.arrive();
+  await page(`location.hash = '#/'; await __t.wait(400); location.hash = '#/import'; await __t.until(() => document.querySelector('[aria-label="Owner for WIFI-1"]'), 15000); return true`);
+  // Corrected on the phone and sent again while the screen is open: the old version must not be imported.
+  f.arrive("Corrected Owner");
+  const owner = await page(`
+    await window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'from-phone', payload: null });
+    const box = () => document.querySelector('[aria-label="Owner for WIFI-1"]').value;
+    await __t.until(() => box() === 'Corrected Owner', 8000).catch(() => {});
+    return { owner: box(), rows: document.querySelectorAll('main tbody tr').length };`);
+  check("A borewell sent again after a correction replaces its row on Import", owner.owner === "Corrected Owner" && owner.rows === 2, JSON.stringify(owner));
   const wifi = await page(`
     const names = () => [...document.querySelectorAll('main tbody tr')].map(r => r.querySelector('td:nth-child(2) span').innerText).sort().join();
     const open = async () => { location.hash = '#/'; await __t.wait(400); location.hash = '#/import'; await __t.wait(1500); };

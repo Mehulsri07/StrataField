@@ -1,5 +1,5 @@
 /** What the phone's New borewell form needs from the phone: its position, and photos small enough to send. */
-import type { FieldPhoto } from "@strata/core";
+import type { FieldPhoto, FieldRecord } from "@strata/core";
 import { isPreview } from "./api";
 import { text } from "@/text";
 
@@ -41,6 +41,13 @@ export async function shrinkPhoto(file: File): Promise<FieldPhoto> {
   const dataBase64 = canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
   if (!dataBase64) throw new Error("empty photo");
   return { name: `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, dataBase64 };
+}
+
+export const fieldDraftKey = (id: string) => `strata-field-draft:${id}`;
+
+/** The name of a recorded borewell with changes left in its form: they would not go with it. */
+export function unsavedChange(records: FieldRecord[]): string | null {
+  return records.find((r) => r.status === "unsent" && localStorage.getItem(fieldDraftKey(r.id)))?.borewell.borewellId ?? null;
 }
 
 /**
