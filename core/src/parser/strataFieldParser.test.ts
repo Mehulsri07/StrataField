@@ -308,6 +308,18 @@ describe('material normalisation', () => {
     const result = smartParseExcel(createTemp(rows));
     expect(result.strata.map(s => s.materialId)).toEqual(['sandy_kankar', 'rock', 'boulder']);
   });
+
+  // Decided 21 Dec 2026: the notebooks' mixed layers get their own materials.
+  it('recognises sandy clayey kankar and yellow fine sand', () => {
+    const rows = buildStandardRows([
+      { depth: 10, material: 'Sandy Clayey Kankar' },
+      { depth: 20, material: 'S+C+K' },
+      { depth: 30, material: 'Yellow Fine Sand' },
+      { depth: 40, material: 'Sand (F+Y)' },
+    ]);
+    const result = smartParseExcel(createTemp(rows));
+    expect(result.strata.map(s => s.materialId)).toEqual(['sandy_clayey_kankar', 'yellow_fine_sand']);
+  });
 });
 
 // ─── Pipe type parsing tests ──────────────────────────────────────────────────

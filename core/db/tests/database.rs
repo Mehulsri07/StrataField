@@ -17,7 +17,7 @@ fn new_database_is_created_at_the_latest_schema_with_default_materials() {
     assert_eq!(report.previous_version, 0);
     assert_eq!(report.schema_version, schema::LATEST_VERSION);
     let mats = db.with(materials::list).unwrap();
-    assert_eq!(mats.len(), 16, "core/materials.json has 16 materials");
+    assert_eq!(mats.len(), 18, "core/materials.json has 18 materials");
     for id in [
         "clay_kankar",
         "sandy_kankar",
@@ -143,7 +143,7 @@ fn reopening_is_idempotent_and_keeps_data() {
     assert_eq!(db.with(borewells::count_active).unwrap(), 1);
     assert_eq!(
         db.with(materials::list).unwrap().len(),
-        16,
+        18,
         "seeding twice adds nothing"
     );
 }
