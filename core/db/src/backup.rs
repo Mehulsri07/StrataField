@@ -78,7 +78,11 @@ pub fn create(conn: &Connection, dir: &Path, reason: BackupReason) -> Result<Bac
     let file_name = format!("{PREFIX}{stamp}-{}.db", reason.tag());
     let dest = dir.join(&file_name);
 
-    conn.backup(rusqlite::MAIN_DB, &dest, None)?;
+    conn.backup(
+        rusqlite::MAIN_DB,
+        &dest,
+        None::<fn(rusqlite::backup::Progress)>,
+    )?;
     if let Err(e) = verify(&dest) {
         let _ = std::fs::remove_file(&dest);
         return Err(e);
