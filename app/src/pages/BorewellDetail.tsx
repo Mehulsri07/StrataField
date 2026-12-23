@@ -22,6 +22,7 @@ import { useDataVersion, useLoad } from "@/lib/data";
 import { columnPipeText, formatDate, formatWhen, pumpText, zoneName } from "@/lib/format";
 import { parseNumber } from "@strata/core";
 import { text } from "@/text";
+import { isPhone } from "@/lib/platform";
 
 const METHOD: Record<string, string> = { ROTARY: "Rotary", DTH: "DTH (down-the-hole)", MANUAL: "Manual", UNKNOWN: "Not known" };
 
@@ -30,7 +31,7 @@ export function BorewellDetail() {
   const navigate = useNavigate();
   const { bump } = useDataVersion();
   const record = useLoad(`borewell:${id}`, () => api.borewells.get(id));
-  const { showLayer, selection, popup } = useLayerPopup();
+  const { showLayer, selection, popup } = useLayerPopup({ canEdit: !isPhone });
   const { ask, dialog } = useConfirm();
 
   if (record.error && !record.data) {
@@ -94,7 +95,7 @@ export function BorewellDetail() {
         title={<><span className="num">{b.borewellId}</span>{b.ownerName && <> · {b.ownerName}</>}</>}
         sub={<>{zoneName(b.project)} · {[b.area, b.city].filter(Boolean).join(", ")}{b.date && <> · tubewell lowered {formatDate(b.date)}</>}</>}
         actions={
-          b.deletedAt ? null : (
+          b.deletedAt || isPhone ? null : (
             <>
               <Button variant="outline" render={<Link to={`/borewell/${b.id}/edit`} />}><Pencil />Edit details</Button>
               <Button variant="outline" render={<Link to={`/borewell/${b.id}/layers`} />}><Layers />Edit layers &amp; pipes</Button>
@@ -114,12 +115,12 @@ export function BorewellDetail() {
       )}
 
       <Tabs defaultValue="overview">
-        <TabsList variant="line">
+        <TabsList variant="line" className={isPhone ? "max-w-full justify-start overflow-x-auto" : undefined}>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="layers">Layers &amp; pipes ({r.strata.length})</TabsTrigger>
           <TabsTrigger value="water">Water ({r.waterReadings.length})</TabsTrigger>
-          <TabsTrigger value="photos">Photos ({r.photos.length})</TabsTrigger>
-          <TabsTrigger value="files">Files ({r.files.length})</TabsTrigger>
+          {!isPhone && <TabsTrigger value="photos">Photos ({r.photos.length})</TabsTrigger>}
+          {!isPhone && <TabsTrigger value="files">Files ({r.files.length})</TabsTrigger>}
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
 
@@ -153,7 +154,7 @@ export function BorewellDetail() {
               >
                 <dl className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-5 gap-y-4">
                   <FactText label="Owner">{b.ownerName || "—"}</FactText>
-                  {b.ownerPhone && <FactText label="Owner's phone"><span className="num">{b.ownerPhone}</span></FactText>}
+                  {b.ownerPhone && <FactText label="Owner's phone">{isPhone ? <a href={`tel:${b.ownerPhone}`} className="num text-primary underline underline-offset-4">{b.ownerPhone}</a> : <span className="num">{b.ownerPhone}</span>}</FactText>}
                   <FactText label="Address">{[b.houseNo, b.address, b.area, b.city].filter(Boolean).join(", ") || "—"}</FactText>
                   <FactText label="GPS location">
                     {b.latitude != null && b.longitude != null ? (
@@ -161,7 +162,7 @@ export function BorewellDetail() {
                         <span className="num">{b.latitude.toFixed(5)}° N, {b.longitude.toFixed(5)}° E</span>
                         <span className="block text-xs text-muted-foreground">{locationSourceText(b.locationSource)}</span>
                       </>
-                    ) : (
+                    ) : isPhone ? "—" : (
                       <Link to={`/borewell/${b.id}/edit?step=location`} className="text-primary underline-offset-4 hover:underline">Add a location</Link>
                     )}
                   </FactText>
@@ -171,23 +172,23 @@ export function BorewellDetail() {
 
               <Panel
                 title="Soil layers"
-                actions={<Button variant="ghost" render={<Link to={`/borewell/${b.id}/layers`} />}><Pencil />Edit</Button>}
+                actions={!isPhone && <Button variant="ghost" render={<Link to={`/borewell/${b.id}/layers`} />}><Pencil />Edit</Button>}
                 framed
               >
                 <LayerRows record={r} onOpen={open} compact />
               </Panel>
             </div>
 
-            <Panel title="Borewell drawing" bodyClassName="grid gap-3" actions={(r.strata.length > 0 || r.pipes.length > 0) && !isPreview && <Button variant="ghost" onClick={savePicture}>Save as picture</Button>}>
+            <Panel title="Borewell drawing" bodyClassName="grid gap-3" actions={(r.strata.length > 0 || r.pipes.length > 0) && !isPreview && !isPhone && <Button variant="ghost" onClick={savePicture}>Save as picture</Button>}>
               {r.strata.length === 0 && r.pipes.length === 0 ? (
                 <EmptyNote>
-                  No layers or pipes yet. <Link className="text-primary hover:underline" to={`/borewell/${b.id}/layers`}>Add them</Link> to see the drawing.
+                  No layers or pipes yet.{!isPhone && <> <Link className="text-primary hover:underline" to={`/borewell/${b.id}/layers`}>Add them</Link> to see the drawing.</>}
                 </EmptyNote>
               ) : (
                 <>
                   <BorewellProfile borewell={b} strata={r.strata} pipes={r.pipes} selectedId={selection?.kind === "measured" ? selection.layer.id : null} onLayerClick={open} />
                   <Legend strata={r.strata} />
-                  <p className="text-xs text-muted-foreground">Click a layer to see its details.</p>
+                  <p className="text-xs text-muted-foreground">{isPhone ? "Tap" : "Click"} a layer to see its details.</p>
                 </>
               )}
             </Panel>
@@ -195,7 +196,7 @@ export function BorewellDetail() {
         </TabsContent>
 
         <TabsContent value="layers" className="grid gap-7 pt-4">
-          <Panel title="Soil layers" framed actions={<Button variant="outline" render={<Link to={`/borewell/${b.id}/layers`} />}><Pencil />Edit layers &amp; pipes</Button>}>
+          <Panel title="Soil layers" framed actions={!isPhone && <Button variant="outline" render={<Link to={`/borewell/${b.id}/layers`} />}><Pencil />Edit layers &amp; pipes</Button>}>
             <LayerRows record={r} onOpen={open} />
           </Panel>
           <Panel title="Pipes" framed>
@@ -322,10 +323,10 @@ function WaterTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
                   <TableCell className="num text-right">{w.dynamicLevel ?? "—"}</TableCell>
                   <TableCell className="text-muted-foreground">{w.remarks || w.source}</TableCell>
                   <TableCell className="text-right">
-                    <Button variant="ghost" size="icon-sm" aria-label={`Remove the reading from ${formatDate(w.measuredOn)}`}
+                    {!isPhone && <Button variant="ghost" size="icon-sm" aria-label={`Remove the reading from ${formatDate(w.measuredOn)}`}
                       onClick={async () => { if (await ask({ title: "Remove this water reading?", confirmLabel: "Remove reading", danger: true })) await run(() => api.water.remove(w.id), "Water reading removed"); }}>
                       <Trash2 />
-                    </Button>
+                    </Button>}
                   </TableCell>
                 </TableRow>
               ))}
@@ -334,7 +335,7 @@ function WaterTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
         )}
         <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">The borewell's water level always shows the newest reading.</p>
       </Panel>
-      <Panel title="Add a reading">
+      {!isPhone && <Panel title="Add a reading">
         <div className="grid gap-3">
           <div className="grid gap-1.5"><Label htmlFor="w-date">Measured on</Label><Input id="w-date" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
           <div className="grid grid-cols-2 gap-3">
@@ -344,7 +345,7 @@ function WaterTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
           <div className="grid gap-1.5"><Label htmlFor="w-notes">Notes</Label><Input id="w-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional" /></div>
           <Button disabled={invalid} onClick={add}>Add reading</Button>
         </div>
-      </Panel>
+      </Panel>}
     </div>
   );
 }

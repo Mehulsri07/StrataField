@@ -53,6 +53,7 @@ export function Settings() {
       <PageHeader title={text.pages.settings.title} sub={text.pages.settings.sub} />
       <Backups />
       <SecondCopyPanel />
+      <PhonePanel />
       <OfflineMap />
       <OlderApp />
       <UnlinkedNames />
@@ -200,7 +201,7 @@ function SecondCopyPanel() {
 
 // ── Map without internet ────────────────────────────────────────────────
 
-function OfflineMap() {
+export function OfflineMap() {
   const { bump } = useDataVersion();
   const { ask, dialog } = useConfirm();
   const status = useLoad("offline-map-status", () => api.offlineMap.status());
@@ -262,6 +263,29 @@ function OfflineMap() {
 }
 
 // ── Older StrataField ───────────────────────────────────────────────────
+
+function PhonePanel() {
+  const [busy, setBusy] = useState(false);
+  const saveCopy = async () => {
+    try {
+      const { save } = await import("@tauri-apps/plugin-dialog");
+      const path = await save({ title: text.phone.saveCopy, defaultPath: "StrataField for the phone.db", filters: [{ name: "StrataField copy", extensions: ["db"] }] });
+      if (!path) return;
+      setBusy(true);
+      toast.success(text.phone.saved(await api.phone.saveCopy(path)));
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Panel title={text.phone.panelTitle} bodyClassName="grid gap-3">
+      <p className="text-[13px] text-muted-foreground">{text.phone.copyIntro}</p>
+      <div><Button variant="outline" onClick={saveCopy} disabled={busy || isPreview}>{busy ? text.phone.saving : text.phone.saveCopy}</Button></div>
+    </Panel>
+  );
+}
 
 function OlderApp() {
   const { bump } = useDataVersion();

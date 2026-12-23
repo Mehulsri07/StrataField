@@ -171,6 +171,14 @@ export const api = {
     read: (offset: number, length: number) => invoke<ArrayBuffer>("offline_map_read", { offset, length }),
   },
 
+  /** The phone's read-only copy of every borewell. */
+  phone: {
+    /** On the computer: writes the copy to `path` (from a save dialog). */
+    saveCopy: (path: string) => invoke<string>("phone_copy_save", { path }),
+    /** On the phone: replaces this phone's copy with the file at `path`. */
+    loadCopy: (path: string) => invoke<void>("phone_copy_load", { path }),
+  },
+
   /** Date and GPS position saved inside a photo (empty when the camera saved none). */
   photoMetadata: (path: string) =>
     invoke<{ captureDate: string | null; latitude: number | null; longitude: number | null }>("photo_metadata", { path }),

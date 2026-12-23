@@ -27,6 +27,21 @@ export const text = {
     activity: "Activity",
     recycleBin: "Recycle bin",
     settings: "Settings & backup",
+    newShort: "New",
+    more: "More",
+  },
+
+  phone: {
+    panelTitle: "Phone",
+    copyIntro: "The phone keeps a copy of every borewell to look up on site: details, layers, pipes and water readings, but no photos or files. Save a copy here, then load it on the phone.",
+    saveCopy: "Save a copy for the phone…",
+    saving: "Saving…",
+    saved: (path: string) => `Copy saved: ${path}`,
+    loadCopy: "Load a copy from a file…",
+    loading: "Loading…",
+    loaded: "The borewells from the computer are now on this phone.",
+    copyTitle: "Borewells from the computer",
+    loadIntro: "Choose the copy saved on the computer (Settings → Phone). It replaces the borewells now on this phone.",
   },
 
   topbar: {
@@ -106,8 +121,15 @@ export const text = {
 
   pages: {
     home: { title: "Home", sub: (city: string) => `Borewells in ${city} at a glance.` },
-    borewells: { title: "Borewells", sub: "All your borewells. Click a row to open it." },
-    map: { title: "Map", sub: "Where your borewells are, and how deep the water is." },
+    borewells: {
+      title: "Borewells",
+      sub: "All your borewells. Click a row to open it.",
+      phoneSub: "Tap a borewell to open it.",
+      phoneEmpty: "No borewells on this phone yet. They arrive from the computer.",
+      noMatch: "No borewells match this search.",
+      depths: (depth: number | null, water: number | null) => `${depth ?? "—"} ft deep · water ${water ?? "—"} ft`,
+    },
+    map: { title: "Map", sub: "Where your borewells are, and how deep the water is.", phoneSearch: "Find a borewell on the map", water: "Water colours" },
     section: { title: "Cross-section", sub: "See the soil layers underground along a line you draw." },
     newBorewell: { title: "New borewell", sub: "Enter a borewell's details step by step." },
     import: { title: "Import Excel", sub: "Add borewells from an Excel drilling log." },
