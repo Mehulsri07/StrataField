@@ -23,6 +23,8 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   startup_status: () => startup,
   data_version: () => 1,
   borewells_existing: () => [],
+  pairing_status: () => false,
+  from_phone_list: () => [],
   field_list: () => [...field.values()].reverse().map((r) => ({ ...r, photos: r.photos.map((p) => ({ ...p, dataBase64: "" })) })),
   field_get: (args) => field.get(args.id as string),
   field_save: (args) => { const r = args.record as FieldRecord; field.set(r.id, r); },

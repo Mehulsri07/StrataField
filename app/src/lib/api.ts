@@ -179,6 +179,27 @@ export const api = {
     saveCopy: (path: string) => invoke<string>("phone_copy_save", { path }),
     /** On the phone: replaces this phone's copy with the file at `path`. */
     loadCopy: (path: string) => invoke<void>("phone_copy_load", { path }),
+    /** Whether this device is paired with the other one. */
+    pairing: () => invoke<boolean>("pairing_status"),
+    /** On the computer: makes a new code and resolves to its QR picture (SVG). The phone paired before stops working. */
+    pairNew: () => invoke<string>("phone_pair_new"),
+    /** On the phone: keeps the code scanned from the computer's screen. */
+    pairWith: (code: string) => invoke<void>("phone_pair_with", { code }),
+    /** On the phone: sends what was recorded here, then fetches the copy. */
+    sync: () => invoke<{ sent: number; problems: string[]; borewellsInCopy: number; cleared: number }>("phone_sync"),
+  },
+
+  /** On the computer: borewells the phone sent over Wi-Fi that are not imported yet. */
+  fromPhone: {
+    /** One phone file for each borewell, oldest first. */
+    list: () => invoke<string[]>("from_phone_list"),
+    remove: (id: string) => invoke<void>("from_phone_remove", { id }),
+    /** Runs `then` whenever the phone has sent something. Returns how to stop. */
+    onArrival: (then: () => void) => {
+      if (isPreview) return () => {};
+      const stop = import("@tauri-apps/api/event").then((m) => m.listen("from-phone", then));
+      return () => { void stop.then((off) => off()); };
+    },
   },
 
   /** Borewells recorded on this phone that are not in its copy yet. */
@@ -189,6 +210,7 @@ export const api = {
     save: (record: FieldRecord) => invoke<void>("field_save", { record }),
     /** Only for borewells that have not been sent. */
     remove: (id: string) => invoke<void>("field_delete", { id }),
+    /** After saving them in a file for the computer. */
     markSent: (ids: string[]) => invoke<void>("field_mark_sent", { ids }),
     /** Deletes sent borewells that are now in the copy; resolves to their ids. */
     clearImported: (idsInCopy: string[]) => invoke<string[]>("field_clear_imported", { idsInCopy }),

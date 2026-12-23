@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Borewell, BorewellInput, ExcelParseResult, FieldRecord, LocationSource, Material, ParseAnomaly, StrataLayer } from "@strata/core";
 import { checkLayers, fieldRecordToImport, parseCoordinatePair, parseFieldFile, parseNumber, rememberedPlace, searchTries, splitPump } from "@strata/core";
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Page, PageHeader, Panel } from "@/components/app/Page";
+import { useConfirm } from "@/components/app/Confirm";
 import { Field } from "@/components/app/Field";
 import { Chip } from "@/components/app/Chip";
 import { BorewellProfile } from "@/components/geology/BorewellProfile";
@@ -45,6 +46,8 @@ interface ImportFile {
   resolutions: Record<string, string>;
   /** Set for a borewell recorded on the phone; `known` when it was imported before. */
   phone?: { record: FieldRecord; known: boolean };
+  /** It came over Wi-Fi: it waits in StrataField's own folder until it is imported or removed. */
+  received?: boolean;
 }
 
 const KEEP = "__keep__";
@@ -157,6 +160,24 @@ function readable(f: ImportFile) {
   return !!f.phone || !!f.result?.success && f.result.strata.length > 0;
 }
 
+/**
+ * `more` added to the list. A phone borewell is listed once, though it can come both over Wi-Fi and
+ * in a file. One sent again over Wi-Fi after a correction takes the place of its earlier version.
+ */
+function withRows(now: ImportFile[], more: ImportFile[]) {
+  const list = [...now], replaced: string[] = [];
+  for (const row of more) {
+    const id = row.phone?.record.id;
+    const at = list.findIndex((f) => (id ? f.phone?.record.id === id : f.path === row.path && f.log === row.log));
+    if (at < 0) list.push(row);
+    else if (row.received && list[at].received && JSON.stringify(list[at].phone?.record) !== JSON.stringify(row.phone?.record)) {
+      list[at] = row;
+      replaced.push(row.name);
+    }
+  }
+  return { list, replaced };
+}
+
 export function ImportPage() {
   const navigate = useNavigate();
   const { bump } = useDataVersion();
@@ -164,6 +185,8 @@ export function ImportPage() {
   const existing = useBorewells();
   const zones = useLoad("projects", () => api.projects.list());
   const [list, setList] = useState<ImportFile[]>([]);
+  const latest = useRef(list);
+  useEffect(() => { latest.current = list; }, [list]);
   const [current, setCurrent] = useState(0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ name: string; id: string; code: string; located: boolean }[] | null>(null);
@@ -190,6 +213,42 @@ export function ImportPage() {
       pipes: (f.result?.pipes ?? []).map((p, i) => ({ startDepth: p.startDepth, endDepth: p.endDepth, pipeType: p.pipeType, pipeSubtype: p.pipeSubtype, ...(phone && { diameter: phone.pipes[i].diameter ?? null }) })),
       notes: fileNotes(f), photos: phone?.photos,
     };
+  };
+
+  /** What the phone sent over Wi-Fi: on opening this screen, and as more arrives. */
+  const addReceived = useCallback(async () => {
+    try {
+      const paths = await api.fromPhone.list();
+      if (!paths.length) return;
+      const soils = await api.materials.list();
+      const read = (await Promise.all(paths.map((path) => phoneRows(path, soils).catch((e): ImportFile[] =>
+        [{ path, log: 0, name: baseName(path), rows: [], mapping: null, result: null, readError: e instanceof Error ? e.message : String(e), include: false, details: initialDetails(path, null), resolutions: {} }])))).flat();
+      const rows = read.map((r) => ({ ...r, received: true }));
+      withRows(latest.current, rows).replaced.forEach((name) => toast.info(text.phone.replaced(name)));
+      setList((now) => withRows(now, rows).list);
+    } catch (e) {
+      toast.error(String(e));
+    }
+  }, []);
+  useEffect(() => {
+    const first = setTimeout(() => void addReceived());
+    const stop = api.fromPhone.onArrival(() => void addReceived());
+    return () => { clearTimeout(first); stop(); };
+  }, [addReceived]);
+  const { ask, dialog } = useConfirm();
+  const removeRow = async (i: number) => {
+    const file = list[i];
+    if (file.received) {
+      if (!await ask({ title: text.phone.dropAsk(file.name), body: text.phone.dropBody, confirmLabel: text.phone.drop, danger: true })) return;
+      try {
+        await api.fromPhone.remove(stem(file.path));
+      } catch (e) {
+        toast.error(String(e));
+        return;
+      }
+    }
+    setList((now) => now.filter((f) => f !== file));
+    setCurrent(0);
   };
 
   const choose = async () => {
@@ -219,7 +278,8 @@ export function ImportPage() {
           return [one({ readError: e instanceof Error ? e.message : String(e) })];
         }
       }))).flat();
-      setList([...list, ...read]);
+      if (withRows(latest.current, read).list.length < latest.current.length + read.length) toast.info(text.phone.listed);
+      setList((now) => withRows(now, read).list);
       setDone(null);
     } catch (e) {
       toast.error(String(e));
@@ -228,7 +288,7 @@ export function ImportPage() {
     }
   };
 
-  const update = (i: number, patch: Partial<ImportFile>) => setList(list.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  const update = (i: number, patch: Partial<ImportFile>) => setList((now) => now.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   const detail = (i: number, patch: Partial<Details>) => update(i, { details: { ...list[i].details, ...patch } });
   const [zoneForAll, setZoneForAll] = useState("");
   /** The row whose location is being picked on the map. */
@@ -251,14 +311,15 @@ export function ImportPage() {
         const names = batch.flatMap((f) => unknownNames(f.result).map((nm) => [nm, f.resolutions[nm] && f.resolutions[nm] !== KEEP ? f.resolutions[nm] : ""] as const));
         const borewells = batch.map(toImported);
         const res = await api.importExcel({
-          fileName: first.phone ? baseName(first.path) : first.name, sourcePath: first.path, unrecognisedNames: [...new Set(names.map(([nm]) => nm))],
+          fileName: first.received ? `${first.name}.strata-field.json` : first.phone ? baseName(first.path) : first.name, sourcePath: first.path, unrecognisedNames: [...new Set(names.map(([nm]) => nm))],
           resolutions: Object.fromEntries(names), importMethod: first.phone ? "manual" : "excel", borewells,
         });
         borewells.forEach(({ borewell }, i) => created.push({ name: batch[i].name, id: res.borewellIds[i], code: borewell.borewellId, located: borewell.latitude != null }));
+        // At once, so that trying again after a later one fails does not repeat these.
+        setList((now) => now.filter((f) => !batch.includes(f)));
       }
       bump();
       setDone(created);
-      setList(list.filter((f) => !included.includes(f)));
       toast.success(created.length === 1 ? "1 borewell imported" : `${created.length} borewells imported`);
     } catch (e) {
       toast.error(`${String(e)}${created.length ? ` (${created.length} imported before this one)` : ""}`);
@@ -269,6 +330,7 @@ export function ImportPage() {
   };
 
   const f = list[current];
+  const received = list.filter((row) => row.received).length;
 
   /** A blank drilling log laid out the way StrataField reads it, with an example and instructions. */
   const saveTemplate = async () => {
@@ -316,7 +378,7 @@ export function ImportPage() {
       ) : (
         <div className="grid gap-7">
           <Panel
-            title={`Files (${list.length})`} framed
+            title={[received && text.phone.received(received), list.length > received && `Files (${list.length - received})`].filter(Boolean).join(" · ")} framed
             actions={<>
               <Input className="h-8 w-52" list="i-zone-all-list" placeholder="A zone for every file" value={zoneForAll} onChange={(e) => setZoneForAll(e.target.value)} aria-label="A zone for every file" />
               <datalist id="i-zone-all-list">{zoneNames.map((z) => <option key={z} value={z} />)}</datalist>
@@ -365,7 +427,7 @@ export function ImportPage() {
                             </div>
                           </td>
                         </>) : <td colSpan={4} className="px-1 text-xs text-muted-foreground">{file.rows.length ? "Choose its columns below to import it." : "Not an Excel drilling log StrataField can read."}</td>}
-                        <td className="pr-2 text-right"><Button variant="ghost" size="icon-sm" aria-label={`Remove ${file.name} from the list`} onClick={() => { setList(list.filter((_, j) => j !== i)); setCurrent(0); }}><X /></Button></td>
+                        <td className="pr-2 text-right"><Button variant="ghost" size="icon-sm" aria-label={`Remove ${file.name} from the list`} onClick={() => void removeRow(i)}><X /></Button></td>
                       </tr>
                     );
                   })}
@@ -397,6 +459,7 @@ export function ImportPage() {
           )}
         </div>
       )}
+      {dialog}
     </Page>
   );
 }

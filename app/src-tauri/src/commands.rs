@@ -4,7 +4,8 @@
 use crate::geocode;
 use crate::guard;
 use crate::state::{AppState, StartupStatus};
-use std::path::PathBuf;
+use crate::sync;
+use std::path::{Path, PathBuf};
 use strata_db::backup::{self, BackupInfo, BackupReason};
 use strata_db::legacy::{self, LegacyImportReport};
 use strata_db::models::*;
@@ -266,11 +267,19 @@ pub fn import_save(
         } else {
             guard::has_extension(&source, guard::SPREADSHEETS, "an Excel file")?;
         }
-        guard::chosen_by_user(&app, &source)?;
+        chosen_or_received(&app, &state, &source)?;
     }
     write(&state, |db, tx| {
         repo::import_batch(tx, db.data_dir(), &request)
     })
+}
+
+/// A file the user chose, or one the paired phone sent.
+fn chosen_or_received(app: &AppHandle, state: &AppState, path: &Path) -> Res<()> {
+    if sync::is_received(Path::new(&state.startup.data_folder), path) {
+        return Ok(());
+    }
+    guard::chosen_by_user(app, path)
 }
 
 /// Which of these ids (from a phone file) are already here, the Recycle bin included.
@@ -466,12 +475,16 @@ pub fn photo_metadata(app: AppHandle, path: String) -> Res<crate::photo::PhotoMe
 
 /// Reads a spreadsheet or phone file the user chose, so the screens can parse it. No other files are allowed.
 #[tauri::command]
-pub fn read_spreadsheet(app: AppHandle, path: String) -> Res<tauri::ipc::Response> {
+pub fn read_spreadsheet(
+    app: AppHandle,
+    state: State<AppState>,
+    path: String,
+) -> Res<tauri::ipc::Response> {
     let p = PathBuf::from(&path);
     if guard::has_extension(&p, guard::FIELD_FILES, "").is_err() {
         guard::has_extension(&p, guard::SPREADSHEETS, "an Excel file")?;
     }
-    guard::chosen_by_user(&app, &p)?;
+    chosen_or_received(&app, &state, &p)?;
     std::fs::read(&p)
         .map(tauri::ipc::Response::new)
         .map_err(|e| match e.kind() {
@@ -540,11 +553,5 @@ pub fn phone_copy_load(app: AppHandle, state: State<AppState>, path: String) -> 
         return Err(format!("Could not read the file: {e}"));
     }
 
-    let mut db = state.db.write().unwrap_or_else(|e| e.into_inner());
-    *db = None; // closes the old copy
-    let installed = strata_db::phone_copy::install(&data_dir, &incoming);
-    let _ = std::fs::remove_file(&incoming);
-    let (reopened, _) = Database::open(&data_dir).map_err(|e| e.to_string())?;
-    *db = Some(reopened);
-    installed.map_err(|e| e.to_string())
+    state.install_copy(&incoming)
 }

@@ -6,6 +6,7 @@ use crate::support;
 use serde_json::Value;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use tauri::State;
 
 type Res<T> = Result<T, String>;
@@ -14,8 +15,12 @@ fn folder(data_dir: &Path) -> PathBuf {
     data_dir.join("field")
 }
 
-/// Ids name files, so only a plain lowercase UUID is accepted.
 fn path_of(data_dir: &Path, id: &str) -> Res<PathBuf> {
+    record_path(&folder(data_dir), id)
+}
+
+/// Ids name files, so only a plain lowercase UUID is accepted.
+pub fn record_path(folder: &Path, id: &str) -> Res<PathBuf> {
     let ok = id.len() == 36
         && id.bytes().enumerate().all(|(i, b)| match i {
             8 | 13 | 18 | 23 => b == b'-',
@@ -24,7 +29,7 @@ fn path_of(data_dir: &Path, id: &str) -> Res<PathBuf> {
     if !ok {
         return Err("This borewell's id is not valid.".into());
     }
-    Ok(folder(data_dir).join(format!("{id}.json")))
+    Ok(folder.join(format!("{id}.json")))
 }
 
 fn read_file(path: &Path) -> Res<Value> {
@@ -33,7 +38,7 @@ fn read_file(path: &Path) -> Res<Value> {
 }
 
 /// Writes beside the old file, then swaps it in, so a crash leaves one whole record.
-fn write_file(path: &Path, record: &Value) -> Res<()> {
+pub fn write_file(path: &Path, record: &Value) -> Res<()> {
     let temp = path.with_extension("tmp");
     (|| -> std::io::Result<()> {
         std::fs::create_dir_all(path.parent().expect("records have a folder"))?;
@@ -45,8 +50,21 @@ fn write_file(path: &Path, record: &Value) -> Res<()> {
     .map_err(|e| format!("Could not save the borewell: {e}"))
 }
 
-fn is_sent(record: &Value) -> bool {
+/// Sent either way: over Wi-Fi, or saved as a file for the computer. It can no longer be changed.
+pub fn is_sent(record: &Value) -> bool {
     record["status"] == "sent"
+}
+
+/// The computer itself said it has this one. A file may never have got there.
+#[cfg_attr(not(any(mobile, test)), allow(dead_code))]
+pub fn is_delivered(record: &Value) -> bool {
+    is_sent(record) && record["by"] != "file"
+}
+
+/// Held while a record is read and then written, so a save and a sync never undo each other.
+static WRITING: Mutex<()> = Mutex::new(());
+fn writing() -> MutexGuard<'static, ()> {
+    WRITING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn photos_mut(record: &mut Value) -> impl Iterator<Item = &mut Value> {
@@ -59,7 +77,7 @@ fn photos_mut(record: &mut Value) -> impl Iterator<Item = &mut Value> {
 
 /// Every record, newest first, without the photo contents (they are large; `get` has them).
 /// Also returns what was wrong with any file that could not be read; those files are kept.
-fn list(data_dir: &Path) -> Res<(Vec<Value>, Vec<String>)> {
+pub fn list(data_dir: &Path) -> Res<(Vec<Value>, Vec<String>)> {
     let entries = match std::fs::read_dir(folder(data_dir)) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((vec![], vec![])),
@@ -82,11 +100,12 @@ fn list(data_dir: &Path) -> Res<(Vec<Value>, Vec<String>)> {
     Ok((records, damaged))
 }
 
-fn get(data_dir: &Path, id: &str) -> Res<Value> {
+pub fn get(data_dir: &Path, id: &str) -> Res<Value> {
     read_file(&path_of(data_dir, id)?)
 }
 
-fn save(data_dir: &Path, record: &Value) -> Res<()> {
+pub fn save(data_dir: &Path, record: &Value) -> Res<()> {
+    let _writing = writing();
     let path = path_of(data_dir, record["id"].as_str().unwrap_or_default())?;
     if path.exists() && read_file(&path).is_ok_and(|old| is_sent(&old)) {
         return Err("This borewell was already sent to the computer. Correct it there.".into());
@@ -101,6 +120,7 @@ fn save(data_dir: &Path, record: &Value) -> Res<()> {
 }
 
 fn delete(data_dir: &Path, id: &str) -> Res<()> {
+    let _writing = writing();
     let path = path_of(data_dir, id)?;
     if is_sent(&read_file(&path)?) {
         return Err("This borewell was sent and is waiting to be imported on the computer.".into());
@@ -108,18 +128,40 @@ fn delete(data_dir: &Path, id: &str) -> Res<()> {
     std::fs::remove_file(path).map_err(|e| format!("Could not delete the borewell: {e}"))
 }
 
-fn mark_sent(data_dir: &Path, ids: &[String]) -> Res<()> {
+/// Marks borewells saved in a file for the computer. The next sync over Wi-Fi sends them as well.
+pub fn mark_shared(data_dir: &Path, ids: &[String]) -> Res<()> {
+    let _writing = writing();
     for id in ids {
         let path = path_of(data_dir, id)?;
         let mut record = read_file(&path)?;
-        record["status"] = "sent".into();
-        write_file(&path, &record)?;
+        if !is_sent(&record) {
+            record["status"] = "sent".into();
+            record["by"] = "file".into();
+            write_file(&path, &record)?;
+        }
     }
     Ok(())
 }
 
+/// Marks a borewell the computer said it has, unless it was changed here since `sent` was read.
+#[cfg_attr(not(any(mobile, test)), allow(dead_code))]
+pub fn mark_delivered(data_dir: &Path, id: &str, sent: &Value) -> Res<bool> {
+    let _writing = writing();
+    let path = path_of(data_dir, id)?;
+    let mut record = read_file(&path)?;
+    if record != *sent {
+        return Ok(false);
+    }
+    record["status"] = "sent".into();
+    if let Some(fields) = record.as_object_mut() {
+        fields.remove("by");
+    }
+    write_file(&path, &record)?;
+    Ok(true)
+}
+
 /// Deletes sent records that are now in the read-only copy, and returns their ids.
-fn clear_imported(data_dir: &Path, ids_in_copy: &[String]) -> Res<Vec<String>> {
+pub fn clear_imported(data_dir: &Path, ids_in_copy: &[String]) -> Res<Vec<String>> {
     let mut gone = vec![];
     for id in ids_in_copy {
         let Ok(path) = path_of(data_dir, id) else {
@@ -163,7 +205,7 @@ pub fn field_delete(state: State<AppState>, id: String) -> Res<()> {
 
 #[tauri::command(async)]
 pub fn field_mark_sent(state: State<AppState>, ids: Vec<String>) -> Res<()> {
-    mark_sent(data_dir(&state), &ids)
+    mark_shared(data_dir(&state), &ids)
 }
 
 #[tauri::command(async)]
@@ -235,7 +277,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         save(dir.path(), &record(A, "unsent", "x")).unwrap();
         save(dir.path(), &record(B, "unsent", "x")).unwrap();
-        mark_sent(dir.path(), &[A.into()]).unwrap();
+        mark_shared(dir.path(), &[A.into()]).unwrap();
         assert!(delete(dir.path(), A).is_err());
         assert!(
             save(dir.path(), &record(A, "unsent", "x")).is_err(),
@@ -261,7 +303,7 @@ mod tests {
         for id in [A, B, c] {
             save(dir.path(), &record(id, "unsent", "x")).unwrap();
         }
-        mark_sent(dir.path(), &[A.into(), B.into()]).unwrap();
+        mark_shared(dir.path(), &[A.into(), B.into()]).unwrap();
         // A is sent and in the copy; B is sent but not in it; c is in it but was never sent.
         let gone = clear_imported(dir.path(), &[A.into(), c.into()]).unwrap();
         assert_eq!(gone, [A]);

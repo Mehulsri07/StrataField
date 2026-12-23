@@ -6,6 +6,7 @@ mod offline_map;
 mod photo;
 mod state;
 mod support;
+mod sync;
 
 use tauri::Manager;
 
@@ -23,6 +24,9 @@ pub fn run() {
     // "Use my position" on the phone's New borewell form.
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_geolocation::init());
+    // Scans the pairing code on the computer's screen.
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
     let app = builder
         .setup(|app| {
             let locations = state::Locations::for_platform(app)?;
@@ -38,6 +42,9 @@ pub fn run() {
                 .asset_protocol_scope()
                 .allow_directory(locations.data_dir.join("attachments"), true);
             app.manage(state::start(&locations));
+            // A problem is in the log; pairing again shows it.
+            #[cfg(desktop)]
+            let _ = sync::server::start_if_paired(app.handle());
             open_main_window(app)?;
             Ok(())
         })
@@ -47,6 +54,17 @@ pub fn run() {
             commands::data_version,
             commands::phone_copy_save,
             commands::phone_copy_load,
+            sync::pairing_status,
+            #[cfg(desktop)]
+            sync::server::phone_pair_new,
+            #[cfg(desktop)]
+            sync::server::from_phone_list,
+            #[cfg(desktop)]
+            sync::server::from_phone_remove,
+            #[cfg(mobile)]
+            sync::client::commands::phone_pair_with,
+            #[cfg(mobile)]
+            sync::client::commands::phone_sync,
             field::field_list,
             field::field_get,
             field::field_save,

@@ -687,6 +687,40 @@ try {
     phone.saved === "PHONE-1 | manual | 98390 12345 | 26.92 | gps | 12 | ROTARY" && phone.layers === "0 30 clay false; 30 90 coarse_sand true" && phone.pipes === 1 && phone.second === "PHONE-2", JSON.stringify([phone.saved, phone.layers, phone.pipes]));
   check("…with their photos, the phone file and a note in the history", phone.photos.length === 1 && fs.existsSync(phone.photos[0]) && phone.files.join() === "other:strata-field-2026-12-22.strata-field.json" && phone.history.includes("Recorded on the phone (GPS ± 12 m)"), JSON.stringify([phone.photos, phone.files, phone.history]));
   check("The same phone file again is shown as already imported", phone.again.every((r) => /Already in StrataField/.test(r)) && phone.off === true, JSON.stringify(phone.again));
+
+  // ── Borewells the phone sent over Wi-Fi: listed by themselves, removed only after asking ──
+  f.arrive();
+  await page(`location.hash = '#/'; await __t.wait(400); location.hash = '#/import'; await __t.until(() => document.querySelector('[aria-label="Owner for WIFI-1"]'), 15000); return true`);
+  // Corrected on the phone and sent again while the screen is open: the old version must not be imported.
+  f.arrive("Corrected Owner");
+  const owner = await page(`
+    await window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'from-phone', payload: null });
+    const box = () => document.querySelector('[aria-label="Owner for WIFI-1"]').value;
+    await __t.until(() => box() === 'Corrected Owner', 8000).catch(() => {});
+    return { owner: box(), rows: document.querySelectorAll('main tbody tr').length };`);
+  check("A borewell sent again after a correction replaces its row on Import", owner.owner === "Corrected Owner" && owner.rows === 2, JSON.stringify(owner));
+  const wifi = await page(`
+    const names = () => [...document.querySelectorAll('main tbody tr')].map(r => r.querySelector('td:nth-child(2) span').innerText).sort().join();
+    const open = async () => { location.hash = '#/'; await __t.wait(400); location.hash = '#/import'; await __t.wait(1500); };
+    await open();
+    await __t.until(() => names() === 'WIFI-1,WIFI-2', 15000);
+    const title = /From the phone \\(2\\)/.test(__t.text());
+    const remove = async (answer) => {
+      document.querySelector('[aria-label="Remove WIFI-2 from the list"]').click();
+      const box = await __t.until(() => document.querySelector('[role="dialog"]'));
+      const asked = box.innerText; await __t.wait(300); __t.btn(answer, box).click(); await __t.wait(800);
+      return asked;
+    };
+    const asked = await remove('Cancel'); const kept = names();
+    await remove('Remove'); const removed = names();
+    (await __t.until(() => [...document.querySelectorAll('main button')].find(b => /^Import 1 borewell/.test(b.innerText) && !b.disabled))).click();
+    await __t.until(() => /See all borewells/.test(__t.text()), 15000);
+    const r = await __t.invoke('borewell_get', { id: '7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d' });
+    await open();
+    return { title, asked, kept, removed, saved: r.borewell.borewellId + ' ' + r.borewell.importMethod, files: r.files.map(x => x.originalName).join(), after: names() };`);
+  check("Borewells sent over Wi-Fi are listed on Import without choosing a file", wifi.title && wifi.kept === "WIFI-1,WIFI-2", JSON.stringify(wifi));
+  check("…removing one asks first", /not in StrataField yet/.test(wifi.asked) && wifi.removed === "WIFI-1", wifi.asked);
+  check("…and once imported it leaves the list and the waiting folder", wifi.saved === "WIFI-1 manual" && wifi.files === "WIFI-1.strata-field.json" && wifi.after === "" && fs.readdirSync(f.waiting).length === 0, JSON.stringify(wifi));
 } catch (e) {
   check("Test run finished", false, String(e));
 } finally {

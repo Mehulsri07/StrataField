@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { toFieldFile } from "@strata/core";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,8 @@ import { Page, PageHeader, Panel } from "@/components/app/Page";
 import { OfflineMap } from "@/pages/Settings";
 import { api, files, isPreview } from "@/lib/api";
 import { useDataVersion, useLoad } from "@/lib/data";
+import { unsavedChange } from "@/lib/field";
+import { formatWhen } from "@/lib/format";
 import { text } from "@/text";
 
 /** The phone's last tab: what the computer keeps under Settings, cut down to what the phone needs. */
@@ -13,11 +16,95 @@ export function More() {
   return (
     <Page>
       <PageHeader title={text.nav.more} />
+      <Sync />
       <ShareRecorded />
       <LoadCopy />
       <OfflineMap />
       <p className="text-sm text-muted-foreground">{text.status.version(__APP_VERSION__)}</p>
     </Page>
+  );
+}
+
+const LAST_SYNC_KEY = "strata-last-sync";
+
+/** Pairing with the computer (once), then one button for both directions. */
+function Sync() {
+  const { bump } = useDataVersion();
+  const paired = useLoad("pairing", () => api.phone.pairing());
+  const [scanning, setScanning] = useState(false);
+  const [busy, setBusy] = useState(false);
+  /** Stays on screen, unlike a message: it says what to do next. */
+  const [result, setResult] = useState<{ ok: boolean; message: string; problems?: string[] } | null>(null);
+  const [last, setLast] = useState(() => localStorage.getItem(LAST_SYNC_KEY));
+
+  const pair = async () => {
+    setResult(null);
+    try {
+      const { scan, checkPermissions, requestPermissions, Format } = await import("@tauri-apps/plugin-barcode-scanner");
+      if (await checkPermissions() !== "granted" && await requestPermissions() !== "granted") throw text.phone.cameraDenied;
+      setScanning(true);
+      const { content } = await scan({ windowed: true, formats: [Format.QRCode] });
+      await api.phone.pairWith(content);
+      bump();
+      toast.success(text.phone.pairedPhone);
+    } catch (e) {
+      const why = (e as { message?: string }).message ?? String(e); // the scanner's own errors are objects
+      if (!/cancel/i.test(why)) setResult({ ok: false, message: why });
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const sync = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const unsaved = unsavedChange(await api.field.list());
+      if (unsaved) throw text.phone.unsavedFirst(unsaved);
+      const { sent, problems, borewellsInCopy } = await api.phone.sync();
+      const now = new Date().toISOString();
+      localStorage.setItem(LAST_SYNC_KEY, now);
+      setLast(now);
+      setResult({ ok: true, message: text.phone.synced(sent, borewellsInCopy), problems });
+    } catch (e) {
+      setResult({ ok: false, message: String(e) });
+    } finally {
+      setBusy(false);
+      bump(); // some may have been sent even when the rest failed
+    }
+  };
+
+  return (
+    <Panel title={text.phone.syncTitle} bodyClassName="grid gap-3">
+      <p className="text-sm text-muted-foreground">{paired.data ? text.phone.syncIntro : text.phone.notPaired}</p>
+      <div className="flex flex-wrap gap-2">
+        {paired.data && <Button className="min-h-12" onClick={sync} disabled={busy}>{busy ? text.phone.syncing : text.phone.sync}</Button>}
+        <Button variant={paired.data ? "ghost" : "default"} className="min-h-12" onClick={pair} disabled={busy || isPreview}>{paired.data ? text.phone.pairAnother : text.phone.pairWith}</Button>
+      </div>
+      {result && <p role="status" className={result.ok ? "text-sm text-ok" : "text-sm text-destructive"}>{result.message}</p>}
+      {result?.problems?.map((p) => <p key={p} className="text-sm text-destructive">{p}</p>)}
+      {last && <p className="text-xs text-muted-foreground">{text.phone.lastSynced(formatWhen(last))}</p>}
+      {scanning && <ScanOverlay />}
+    </Panel>
+  );
+}
+
+/** Over the camera while it looks for the code. Leaving the screen, or Android's Back, stops it. */
+function ScanOverlay() {
+  useEffect(() => {
+    document.documentElement.classList.add("scanning");
+    return () => {
+      document.documentElement.classList.remove("scanning");
+      void import("@tauri-apps/plugin-barcode-scanner").then((m) => m.cancel()).catch(() => {});
+    };
+  }, []);
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-between px-6 pt-[calc(env(safe-area-inset-top)+24px)] pb-[calc(env(safe-area-inset-bottom)+32px)]">
+      <p className="rounded-md bg-black/70 px-4 py-3 text-center text-white">{text.phone.scanHint}</p>
+      <div className="size-64 rounded-xl border-4 border-white/90" aria-hidden="true" />
+      <Button className="min-h-12 px-8" onClick={() => void import("@tauri-apps/plugin-barcode-scanner").then((m) => m.cancel())}>{text.phone.scanCancel}</Button>
+    </div>,
+    document.body,
   );
 }
 
@@ -31,6 +118,11 @@ function ShareRecorded() {
   const recorded = useLoad("field-records", () => api.field.list());
   const ids = (recorded.data ?? []).map((r) => r.id);
   const share = async () => {
+    const unsaved = unsavedChange(recorded.data ?? []);
+    if (unsaved) {
+      toast.error(text.phone.unsavedFirst(unsaved));
+      return;
+    }
     setBusy(true);
     try {
       const records = await Promise.all(ids.map((id) => api.field.get(id)));

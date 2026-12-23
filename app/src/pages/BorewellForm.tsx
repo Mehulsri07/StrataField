@@ -17,7 +17,7 @@ import { MapPicker } from "@/components/map/MapPicker";
 import { LayersEditor, newKey, rowIssues, rowsFrom, toLayers, toPipes, type LayerRow, type PipeRow } from "@/components/geology/LayersEditor";
 import { api, files, isPreview } from "@/lib/api";
 import { useConfirm } from "@/components/app/Confirm";
-import { currentPosition, draftPhotos, shrinkPhoto, type Position } from "@/lib/field";
+import { currentPosition, draftPhotos, fieldDraftKey, shrinkPhoto, type Position } from "@/lib/field";
 import { isPhone } from "@/lib/platform";
 import { useBorewells, useDataVersion, useLoad } from "@/lib/data";
 import { columnPipeText, formatDate, pumpText, zoneName, zoneWarning } from "@/lib/format";
@@ -79,7 +79,6 @@ const DRAFT_KEY = "strata-new-borewell-draft";
 /** Changes typed into Edit details and not saved yet, kept so that leaving the screen does not lose them. */
 const editDraftKey = (id: string) => `strata-edit-draft:${id}`;
 /** The same, for a borewell on the phone that has not been sent yet. */
-const fieldDraftKey = (id: string) => `strata-field-draft:${id}`;
 const LAST_ZONE_KEY = "strata-last-zone";
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -222,6 +221,8 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
   const [step, setStep] = useState<StepId>((params.get("step") as StepId) || "basics");
   const [visited, setVisited] = useState<Set<StepId>>(new Set(editing ? steps.map((s) => s.id) : []));
   const [saving, setSaving] = useState(false);
+  /** Photos still being made smaller: saving now would leave them out. */
+  const [preparing, setPreparing] = useState(0);
   const [original, setOriginal] = useState<Borewell | null>(null);
   // On the phone: the key the unsaved form is kept under, the record it started from, and
   // whether kept photos have been read back (until then they must not be written over).
@@ -574,7 +575,7 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
 
       {step === "photos" && !editing && !isPhone && <PhotosStep draft={draft} setDraft={setDraft} />}
       {step === "photos" && draft.field && (
-        <PhonePhotos photos={draft.field.photos} onChange={(change) => setDraft((d) => d && { ...d, field: { ...d.field!, photos: change(d.field!.photos) } })} />
+        <PhonePhotos photos={draft.field.photos} onChange={(change) => setDraft((d) => d && { ...d, field: { ...d.field!, photos: change(d.field!.photos) } })} onPreparing={(n) => setPreparing((all) => all + n)} />
       )}
 
       {step === "check" && (
@@ -590,8 +591,8 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
           {step !== "check" ? (
             <Button onClick={() => go(steps[index + 1].id)}>Next: {steps[index + 1].label}</Button>
           ) : (
-            <Button disabled={saving || hasProblems(allIssues)} onClick={save}>
-              <Check />{saving ? "Saving…" : editing ? "Save changes" : "Save borewell"}
+            <Button disabled={saving || preparing > 0 || hasProblems(allIssues)} onClick={save}>
+              <Check />{preparing > 0 ? text.phone.preparing(preparing) : saving ? "Saving…" : editing ? "Save changes" : "Save borewell"}
             </Button>
           )}
         </div>
@@ -812,7 +813,11 @@ function PhotosStep({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) =>
 }
 
 /** Photos taken on the phone. Without `onChange` they are only shown. */
-function PhonePhotos({ photos, onChange }: { photos: FieldPhoto[]; onChange?: (change: (photos: FieldPhoto[]) => FieldPhoto[]) => void }) {
+function PhonePhotos({ photos, onChange, onPreparing }: {
+  photos: FieldPhoto[]; onChange?: (change: (photos: FieldPhoto[]) => FieldPhoto[]) => void;
+  /** How many more (or fewer) photos are being prepared. */
+  onPreparing?: (change: number) => void;
+}) {
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -820,6 +825,7 @@ function PhonePhotos({ photos, onChange }: { photos: FieldPhoto[]; onChange?: (c
     const chosen = [...(e.target.files ?? [])];
     e.target.value = ""; // so the same photo can be chosen again after removing it
     setBusy(true);
+    onPreparing?.(chosen.length);
     for (const file of chosen) {
       try {
         const photo = await shrinkPhoto(file);
@@ -827,9 +833,21 @@ function PhonePhotos({ photos, onChange }: { photos: FieldPhoto[]; onChange?: (c
       } catch {
         toast.error(text.phone.photoFailed(file.name));
       }
+      onPreparing?.(-1);
     }
     setBusy(false);
   };
+  // Android refuses without a word once the camera was not allowed: the pick just counts as cancelled.
+  useEffect(() => {
+    const input = camera.current;
+    if (!input || isPreview) return;
+    const explain = async () => {
+      const { checkPermissions } = await import("@tauri-apps/plugin-barcode-scanner");
+      if (await checkPermissions() !== "granted") toast.error(text.phone.cameraDenied);
+    };
+    input.addEventListener("cancel", explain);
+    return () => input.removeEventListener("cancel", explain);
+  }, []);
   return (
     <Panel title={text.phone.photos} bodyClassName="grid gap-4">
       {onChange && (
