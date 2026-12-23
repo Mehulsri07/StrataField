@@ -21,7 +21,7 @@ fn read<T>(
     f: impl FnOnce(&Database, &strata_db::Connection) -> strata_db::Result<T>,
 ) -> Res<T> {
     let db = state.db()?;
-    db.with(|c| f(db, c)).map_err(|e| e.to_string())
+    db.with(|c| f(&db, c)).map_err(|e| e.to_string())
 }
 
 fn write<T>(
@@ -29,7 +29,7 @@ fn write<T>(
     f: impl FnOnce(&Database, &strata_db::Connection) -> strata_db::Result<T>,
 ) -> Res<T> {
     let db = state.db()?;
-    db.with_tx(|tx| f(db, tx)).map_err(|e| e.to_string())
+    db.with_tx(|tx| f(&db, tx)).map_err(|e| e.to_string())
 }
 
 #[derive(serde::Serialize)]
@@ -327,6 +327,7 @@ pub fn backup_second_copy_set(
     let folder = PathBuf::from(folder);
     guard::chosen_by_user(&app, &folder)?;
     backup::set_second_copy_folder(db.data_dir(), Some(&folder)).map_err(|e| e.to_string())?;
+    drop(db);
     backup_second_copy_now(state)
 }
 
@@ -367,7 +368,7 @@ pub fn backup_restore(app: AppHandle, state: State<AppState>, path: String) -> R
     if !listed {
         guard::chosen_by_user(&app, &path)?;
     }
-    backup::restore(db, &path).map_err(|e| e.to_string())
+    backup::restore(&db, &path).map_err(|e| e.to_string())
 }
 
 /// Opens the backups folder (or the whole data folder) in File Explorer. Only these two
@@ -424,7 +425,7 @@ pub fn legacy_import(
     let path = PathBuf::from(path);
     guard::has_extension(&path, guard::DATABASES, "the older StrataField's data file")?;
     guard::chosen_by_user(&app, &path)?;
-    legacy::import(state.db()?, &path).map_err(|e| e.to_string())
+    legacy::import(&*state.db()?, &path).map_err(|e| e.to_string())
 }
 
 // ── Settings and address lookup ─────────────────────────────────────────
@@ -481,4 +482,57 @@ pub fn soil_name_link(state: State<AppState>, name: String, material_id: String)
     write(&state, |_, tx| {
         materials::link_name(tx, &name, &material_id)
     })
+}
+
+// ── The phone's read-only copy ──────────────────────────────────────────
+
+/// On the computer: writes the phone's copy (no photos, files or Recycle bin) to a file the user chose.
+#[tauri::command]
+pub fn phone_copy_save(app: AppHandle, state: State<AppState>, path: String) -> Res<String> {
+    let path = PathBuf::from(path);
+    guard::has_extension(&path, guard::DATABASES, "a .db file")?;
+    guard::chosen_by_user(&app, &path)?;
+    let db = state.db()?;
+    strata_db::phone_copy::make(&db, &path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| e.to_string())
+}
+
+/// On the phone: replaces this phone's copy with one from a file the user chose.
+/// The file is read in full first; if anything fails, the old copy stays and opens again.
+#[tauri::command]
+pub fn phone_copy_load(app: AppHandle, state: State<AppState>, path: String) -> Res<()> {
+    use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+    let file: FilePath = path
+        .parse()
+        .unwrap_or_else(|e: std::convert::Infallible| match e {});
+    // A content:// address can only come from Android's own file picker; a plain path is checked as usual.
+    if let FilePath::Path(p) = &file {
+        guard::has_extension(p, guard::DATABASES, "a .db file")?;
+        guard::chosen_by_user(&app, p)?;
+    }
+    let data_dir = PathBuf::from(&state.startup.data_folder);
+    let incoming = data_dir.join("phone-copy.download");
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    let copied = app
+        .fs()
+        .open(file, opts)
+        .map_err(|e| e.to_string())
+        .and_then(|mut src| {
+            let mut dst = std::fs::File::create(&incoming).map_err(|e| e.to_string())?;
+            std::io::copy(&mut src, &mut dst).map_err(|e| e.to_string())
+        });
+    if let Err(e) = copied {
+        let _ = std::fs::remove_file(&incoming);
+        return Err(format!("Could not read the file: {e}"));
+    }
+
+    let mut db = state.db.write().unwrap_or_else(|e| e.into_inner());
+    *db = None; // closes the old copy
+    let installed = strata_db::phone_copy::install(&data_dir, &incoming);
+    let _ = std::fs::remove_file(&incoming);
+    let (reopened, _) = Database::open(&data_dir).map_err(|e| e.to_string())?;
+    *db = Some(reopened);
+    installed.map_err(|e| e.to_string())
 }

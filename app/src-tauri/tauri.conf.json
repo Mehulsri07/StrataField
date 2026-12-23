@@ -67,6 +67,9 @@
     "resources": {
       "resources/Getting started.html": "Getting started.html",
       "resources/StrataField User Manual.pdf": "StrataField User Manual.pdf"
+    },
+    "android": {
+      "minSdkVersion": 26
     }
   },
   "plugins": {

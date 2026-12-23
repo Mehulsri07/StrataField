@@ -8,6 +8,7 @@ pub mod db;
 pub mod error;
 pub mod legacy;
 pub mod models;
+pub mod phone_copy;
 pub mod repo;
 pub mod schema;
 

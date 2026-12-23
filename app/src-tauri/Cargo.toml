@@ -14,6 +14,8 @@ edition = "2021"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "stratafield_lib"
+# cdylib and staticlib are what the Android build links against.
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -23,13 +25,19 @@ tauri = { version = "2", features = ["protocol-asset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 strata_db = { path = "../../core/db" }
-reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "json", "query"] }
 tokio = { version = "1", features = ["time", "sync"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 kamadak-exif = "0.6"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tauri-plugin-fs = "2"
+
+# Desktop only: self-update and restart. The Android app is installed and updated from an APK.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "json", "query"] }
 
+# On the phone, rustls avoids cross-compiling OpenSSL.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "query"] }

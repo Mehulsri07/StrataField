@@ -4,6 +4,7 @@
  * push one. Installing closes the app, runs the new installer (with a progress window) and reopens.
  */
 import { isPreview } from "./api";
+import { isPhone } from "./platform";
 
 export interface AvailableUpdate {
   version: string;
@@ -17,7 +18,8 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /** Asks GitHub whether a newer version exists. Resolves null when up to date. */
 export async function checkForUpdate(): Promise<AvailableUpdate | null> {
-  if (isPreview) return null;
+  // The phone app is updated by installing a new APK; the updater runs on the computer only.
+  if (isPreview || isPhone) return null;
   const { check } = await import("@tauri-apps/plugin-updater");
   const update = await check();
   try { localStorage.setItem(LAST_CHECK, String(Date.now())); } catch { /* storage unavailable */ }

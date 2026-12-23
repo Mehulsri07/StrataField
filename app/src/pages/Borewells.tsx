@@ -19,6 +19,7 @@ import { formatDate, zoneName } from "@/lib/format";
 import { parseNumber } from "@strata/core";
 import { text } from "@/text";
 import { cn } from "cn";
+import { isPhone } from "@/lib/platform";
 
 const SORT_KEYS = ["borewellId", "date", "totalDepth", "waterLevel"] as const;
 type SortKey = (typeof SORT_KEYS)[number];
@@ -30,7 +31,7 @@ export function Borewells() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const searchRef = useRef<HTMLInputElement>(null);
-  const { showLayer, popup } = useLayerPopup();
+  const { showLayer, popup } = useLayerPopup({ canEdit: !isPhone });
 
   // The search, filters and sorting start from the address (see below), so the list opens as it was left.
   const at = (k: string) => params.get(k) ?? "";
@@ -109,8 +110,8 @@ export function Borewells() {
     <Page>
       <PageHeader
         title={text.pages.borewells.title}
-        sub={text.pages.borewells.sub}
-        actions={
+        sub={isPhone ? text.pages.borewells.phoneSub : text.pages.borewells.sub}
+        actions={isPhone ? undefined :
           <>
             <Button variant="outline" render={<Link to="/import" />}><Upload />{text.nav.import}</Button>
             <Button render={<Link to="/new" />}><Plus />{text.nav.newBorewell}</Button>
@@ -120,7 +121,7 @@ export function Borewells() {
 
       <section className="min-w-0 rounded-md border border-border">
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-          <div className="relative min-w-[240px] flex-[1_1_260px] max-w-[380px]">
+          <div className={cn("relative min-w-[240px] flex-[1_1_260px] max-w-[380px]", isPhone && "max-w-none min-w-0")}>
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
               ref={searchRef}
@@ -132,6 +133,7 @@ export function Borewells() {
               className="pl-8"
             />
           </div>
+          {!isPhone && <>
           <Select value={zone} onValueChange={(v) => setZone(v ?? ALL)} items={zoneItems}>
             <SelectTrigger aria-label="Zone" className="min-w-[160px]"><SelectValue /></SelectTrigger>
             <SelectContent>{zoneItems.map((z) => <SelectItem key={z.value} value={z.value}>{z.label}</SelectItem>)}</SelectContent>
@@ -151,6 +153,7 @@ export function Borewells() {
           <Button variant="ghost" aria-expanded={more} onClick={() => setMore((v) => !v)}>
             More filters <ChevronDown className={cn("transition-transform", more && "rotate-180")} />
           </Button>
+          </>}
           {filtered && <Button variant="ghost" onClick={clear}><X />Clear filters</Button>}
         </div>
 
@@ -167,6 +170,25 @@ export function Borewells() {
 
         {rows.error && <p className="px-4 py-3 text-sm text-destructive">{rows.error}</p>}
 
+        {isPhone ? (
+          <ul className="divide-y divide-border">
+            {shown.map(({ borewell: b, strata }) => (
+              <li key={b.id}>
+                <Link to={`/borewell/${b.id}`} className="grid gap-1.5 px-4 py-3 active:bg-muted">
+                  <span className="flex items-baseline gap-2">
+                    <span className="num truncate font-medium text-primary">{b.borewellId}</span>
+                    <span className="num ml-auto shrink-0 text-xs text-muted-foreground">{text.pages.borewells.depths(b.totalDepth, b.waterLevel)}</span>
+                  </span>
+                  <span className="truncate text-sm">{[b.ownerName, b.area].filter(Boolean).join(" · ") || "—"}</span>
+                  {strata.length > 0 && <StrataStrip strata={strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} />}
+                </Link>
+              </li>
+            ))}
+            {!rows.loading && sorted.length === 0 && (
+              <li className="px-4 py-10 text-center text-sm text-muted-foreground">{nothingYet ? text.pages.borewells.phoneEmpty : text.pages.borewells.noMatch}</li>
+            )}
+          </ul>
+        ) : (
         <div className="overflow-x-auto">
           {/* Owner and Area take what room is left and cut long names short, so the columns after them stay in view. */}
           <Table className="min-w-[880px]">
@@ -225,6 +247,7 @@ export function Borewells() {
             )
           )}
         </div>
+        )}
         <div className="flex flex-wrap justify-between gap-2 px-4 py-2.5 text-xs text-muted-foreground">
           <span className="flex items-center gap-3">
             Showing {shown.length} of {sorted.length === total.data?.length ? sorted.length : `${sorted.length} found (${total.data?.length ?? "…"} in all)`}

@@ -287,6 +287,25 @@ To try the app without touching your own data, set a scratch folder first (Power
 $env:STRATA_DATA_DIR = "$env:TEMP\strata-dev"; npm run dev
 ```
 
+### Android build
+
+The same app builds for Android 8 and later (see `docs/superpowers/specs/2026-12-21-phone-app-design.md`).
+It needs Android Studio's SDK and NDK, and these user environment variables: `ANDROID_HOME`
+(`%LOCALAPPDATA%\Android\Sdk`), `NDK_HOME` (`%ANDROID_HOME%\ndk\<version>`) and `JAVA_HOME`
+(Android Studio's `jbr` folder). Once, add the Rust targets:
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+```
+
+| Command | What it does |
+|---|---|
+| `npm run android:dev -w app` | Runs the app on a connected phone or a running emulator, with live reload. |
+| `npm run android:build -w app` | Builds the APK into `app/src-tauri/gen/android/app/build/outputs/apk/`. Add `-- --debug --target x86_64` for an emulator build. |
+
+On the phone, the updater and restart plugins are left out (`#[cfg(desktop)]`, and the desktop-only
+`capabilities/default.json`); the phone's permissions are in `capabilities/mobile.json`.
+
 ---
 
 ## Testing, CI and releases

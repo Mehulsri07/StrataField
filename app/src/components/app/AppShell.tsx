@@ -10,7 +10,8 @@ import { Chip } from "./Chip";
 import { ScreenError } from "./ScreenError";
 import { StartupNotice } from "./StartupNotice";
 import { UpdateNotice } from "./UpdateNotice";
-import { NAV } from "./nav";
+import { NAV, PHONE_NAV } from "./nav";
+import { isPhone } from "@/lib/platform";
 import { useStartup, useSummary, type Summary } from "@/lib/hooks";
 import { api, isPreview } from "@/lib/api";
 import { formatWhen } from "@/lib/format";
@@ -41,6 +42,22 @@ export function AppShell() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [navigate]);
+
+  if (isPhone) {
+    return (
+      <div className="grid h-full grid-rows-[minmax(0,1fr)_auto]">
+        <PatternDefs />
+        <main className="min-h-0 min-w-0 overflow-auto pt-[env(safe-area-inset-top)]">
+          {startup?.error ? (
+            <CannotOpen message={startup.error} folder={startup.dataFolder} />
+          ) : (
+            <ScreenError key={pathname}><Outlet /></ScreenError>
+          )}
+        </main>
+        <BottomBar />
+      </div>
+    );
+  }
 
   return (
     <div className="grid h-full grid-cols-[224px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
@@ -151,6 +168,29 @@ function Sidebar({ summary }: { summary: Summary | null }) {
         </Tooltip>
       </div>
     </aside>
+  );
+}
+
+/** The phone's navigation: four large buttons along the bottom edge. */
+function BottomBar() {
+  return (
+    <nav aria-label="Main" className="grid grid-cols-4 border-t border-border bg-sidebar pb-[max(env(safe-area-inset-bottom),16px)]">
+      {PHONE_NAV.map((n) => (
+        <NavLink
+          key={n.to}
+          to={n.to}
+          className={({ isActive }) =>
+            cn(
+              "flex min-h-12 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] text-muted-foreground",
+              isActive && "font-medium text-primary",
+            )
+          }
+        >
+          <n.icon className="size-5" aria-hidden="true" />
+          <span>{n.label}</span>
+        </NavLink>
+      ))}
+    </nav>
   );
 }
 
