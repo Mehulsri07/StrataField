@@ -25,6 +25,14 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 - **Adding a layer is one click.** Click the soil you reached and a layer of it starts where the last
   one ended. Pipes are added as plain or screen, and the number of 10 ft pipes is counted for you.
   Edit layers works the same way.
+- **The map shows the water level on every borewell.** Where borewells are close together, one number
+  gives their typical level and a small one says how many there are. The chosen borewell is beside
+  the map with its soil and water.
+- **The cross-section is drawn large at the top**, with the water level over the borewells, and the
+  map and the borewells used are under it. With many borewells near the line they no longer run off
+  the edge.
+- **Adding locations has its own screen.** The borewells without a location come up one after
+  another beside a large map.
 - **Every screen opens at its top**, not where the last one was scrolled to.
 - **A water level below the pump or the borewell no longer stops you saving.** It is shown in red,
   so a slip is easy to spot, and the borewell can be saved as it is.

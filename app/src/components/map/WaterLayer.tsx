@@ -2,9 +2,10 @@ import { useEffect } from "react";
 import { useMap } from "react-leaflet";
 import L from "leaflet";
 import type { WaterPoint } from "@strata/core";
-import { WaterIndex, waterColour, WATER_RAMP } from "@strata/core";
+import { WaterIndex, waterColour } from "@strata/core";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useWaterYears } from "@/lib/hooks";
+import { formatDate } from "@/lib/format";
 
 const MARGIN_DEG = 0.006; // about 600 m around the borewells, just past where the colours end
 const CELLS = 420; // grid resolution across the longer side: about 70 m a cell across Lucknow
@@ -88,18 +89,16 @@ export function WaterPeriod({ className, size = "default" }: { className?: strin
   );
 }
 
-/** Gradient legend for the water-depth colours, in feet below ground. */
-export function WaterLegend({ title = "How deep is the water? (feet)" }: { title?: string }) {
-  const min = WATER_RAMP[0][0], max = WATER_RAMP[WATER_RAMP.length - 1][0];
-  const stops = WATER_RAMP.map(([v, c]) => `rgb(${c.join(",")}) ${(((v - min) / (max - min)) * 100).toFixed(0)}%`).join(", ");
+/** What the water colours mean, in feet below ground. `older`: readings from before this date are grey. */
+export function WaterLegend({ older }: { older?: string | null }) {
   return (
-    <div className="grid gap-1 rounded-md border border-border bg-card px-3 py-2 text-xs shadow-panel">
-      <b className="font-medium">{title}</b>
-      <div className="h-2.5 w-44 rounded-sm" style={{ background: `linear-gradient(to right, ${stops})` }} />
-      <div className="num flex w-44 justify-between text-[10px] text-muted-foreground">
-        {[40, 60, 80, 100, 120].map((v) => <span key={v}>{v}</span>)}
+    <div className="rounded-lg bg-card px-4 py-3.5 text-sm shadow-panel">
+      <div className="text-[15px] font-semibold">Water level, ft below ground</div>
+      <div className="num mt-2 flex">
+        {[40, 60, 80, 100, 120].map((v) => <div key={v} className="w-11.5 text-center"><div className="mb-1 h-3" style={{ background: `rgb(${waterColour(v).join(",")})` }} />{v}</div>)}
       </div>
-      <span className="text-[11px] text-muted-foreground">Darker means deeper. Colours are estimates within 500 m of a borewell.</span>
+      {older && <div className="mt-2 flex items-center gap-2"><span className="size-3.5 rounded-full bg-water-old" />Reading from before {formatDate(older)}</div>}
+      <div className="mt-1.5 text-muted-foreground">Estimated up to 500 m around each.</div>
     </div>
   );
 }

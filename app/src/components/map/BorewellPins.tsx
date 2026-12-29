@@ -11,12 +11,14 @@ import { waterWithDate } from "@/lib/format";
 const SEPARATES_BY = 17;
 
 type Props = { borewells: Borewell[]; selectedId?: string | null; onSelect?: (b: Borewell) => void; faint?: boolean;
-  /** Write the water level on each pin, and the typical one on a group, in place of the count. */
+  /** Write the water level on each pin, and on a group the typical one with the count beside it. */
   levels?: boolean };
 
-const levelIcon = (water: number | null) => {
-  if (water == null) return L.divIcon({ className: "", html: '<div class="strata-level-old"></div>', iconSize: [12, 12] });
-  return L.divIcon({ className: "", html: `<div class="strata-level" style="background:rgb(${waterColour(water)});color:${water >= 85 ? "#fff" : "#0b1f2b"}">${Math.round(water)}</div>`, iconSize: [40, 28] });
+const levelIcon = (water: number | null, { count = 1, selected = false } = {}) => {
+  const badge = count > 1 ? `<span class="strata-count">${count}</span>` : "";
+  if (selected) return L.divIcon({ className: "", html: `<div class="strata-level strata-level-selected">${water == null ? "–" : Math.round(water)}</div>`, iconSize: [50, 36] });
+  if (water == null) return L.divIcon({ className: "", html: `<div class="strata-level-old">${badge}</div>`, iconSize: [14, 14] });
+  return L.divIcon({ className: "", html: `<div class="strata-level" style="background:rgb(${waterColour(water)});color:${water >= 85 ? "#fff" : "#0b1f2b"}">${Math.round(water)}${badge}</div>`, iconSize: [40, 28] });
 };
 
 /**
@@ -56,7 +58,7 @@ export function BorewellPins({ borewells, selectedId, onSelect, faint, levels }:
             <Marker
               key={`c${c.id}`}
               position={[lat, lon]}
-              icon={levels ? levelIcon(water) : L.divIcon({ className: "", html: `<div class="strata-cluster" style="width:${size}px;height:${size}px">${count}</div>`, iconSize: [size, size] })}
+              icon={levels ? levelIcon(water, { count }) : L.divIcon({ className: "", html: `<div class="strata-cluster" style="width:${size}px;height:${size}px">${count}</div>`, iconSize: [size, size] })}
               eventHandlers={{
                 click: () => {
                   const zoom = index.getClusterExpansionZoom(c.id as number);
@@ -75,7 +77,8 @@ export function BorewellPins({ borewells, selectedId, onSelect, faint, levels }:
             <Marker
               key={bw.id}
               position={[lat, lon]}
-              icon={levelIcon(isRecentWater(bw, cutoff) ? bw.waterLevel! : null)}
+              icon={levelIcon(bw.id === selectedId || isRecentWater(bw, cutoff) ? bw.waterLevel : null, { selected: bw.id === selectedId })}
+              zIndexOffset={bw.id === selectedId ? 1000 : 0}
               eventHandlers={{ click: () => onSelect?.(bw) }}
               keyboard
               title={`${bw.borewellId}${bw.waterLevel != null ? ` · water ${waterWithDate(bw.waterLevel, bw.waterLevelOn)}` : ""}`}

@@ -139,8 +139,8 @@
 <figure><img src="shots/import-columns.jpg" alt="Choosing the columns"><figcaption>The start of the file is shown, with the columns in use shaded. Change a choice and the drawing updates.</figcaption></figure>
 <p>Under <b>Where the layers are in this file</b>, check that each box points at the right column: where a layer ends, the soil name, the first row with a layer, and, if the file has them, where a layer starts and the pipe type. Say whether the depths are in feet or metres.</p>
 <h2>After importing</h2>
-<figure><img src="shots/locate.jpg" alt="Adding locations one after another"><figcaption>Add locations: the map opens for each borewell in turn, with its address already searched.</figcaption></figure>
-<p>The file does not say where the borewell is. After importing, click <b class="ui">Add their locations</b> (or the "without a location" line on Home). StrataField goes through every borewell that has no location: search or zoom to the place, click the spot and <b class="ui">Use this location</b>, and the next one comes up. <b class="ui">Skip this one</b> leaves a borewell for later; <b class="ui">Stop for now</b> closes the map.</p>
+<figure><img src="shots/locate.jpg" alt="Adding locations one after another"><figcaption>The borewells without a location come up in turn on the right, with the address already searched on the map.</figcaption></figure>
+<p>The file does not say where the borewell is. After importing, click <b class="ui">Add their locations</b> (or the "without a location" line on Home). StrataField goes through every borewell that has no location: search or zoom to the place, click the spot and <b class="ui">Use this spot</b>, and the next one comes up. <b class="ui">Skip for now</b> leaves a borewell for later, and clicking one in the list does it next. Stop whenever you like: every spot you used is saved.</p>
 <p>Give each file its <b>Zone</b> on the Import screen, the same way as for a new borewell. Under <b>Location</b> on the Import screen you can paste its coordinates or click <b class="ui">Pick on the map</b> before importing; left empty, the borewell has no position on the map until you add one. It may also have no owner, water level or date if the file did not say. To find them, open <b>Borewells</b> and click <b class="ui">No location</b> or <b class="ui">Missing details</b>. The notes from the Import screen are kept in each borewell's <b>History</b> tab.</p>
 
 <h1>4. Find a borewell</h1>
@@ -180,30 +180,30 @@
 <div class="warn"><p>If two layers cover the same depth, or a layer ends above where it starts, a red message says which one and the change is not saved until it is fixed.</p></div>
 
 <h1>7. The map</h1>
-<figure><img src="shots/map.jpg" alt="The map"><figcaption>Each dot is a borewell. The colour shows how deep the water is: pale is shallow, dark is deep.</figcaption></figure>
+<figure><img src="shots/map.jpg" alt="The map"><figcaption>The number is how deep the water is, in feet: pale is shallow, dark is deep. A small black number is how many borewells are in one place.</figcaption></figure>
 <ul>
-  <li>Click a dot to see that borewell; click its name in the list on the right to find it on the map.</li>
-  <li>A circle with a number is several borewells close together. Click it to zoom in.</li>
+  <li>Click a number to see that borewell on the right; click a name in the list to find it on the map.</li>
+  <li>Borewells close together share one number, their typical water level. Click it to zoom in.</li>
   <li>The colours are estimates and are only drawn within 500 m of a borewell, so zoom in to see them. Further away nothing is coloured.</li>
-  <li><b class="ui">Water depth colours</b> turns the colours off and on. <b class="ui">Show all</b> zooms back out to every borewell.</li>
+  <li><b class="ui">Water colours</b> turns the colours and numbers off and on. <b class="ui">Show all</b> zooms back out to every borewell.</li>
 </ul>
 <h2>Which water readings count</h2>
 <p>Water levels measured years apart cannot be compared, because the water moves. The box at the top (<b>Readings from the last 3 years</b>) chooses which readings the colours use: the last year, 3 years, 5 years, or all of them. Borewells with older readings stay on the map as grey dots. The same choice is used on Home.</p>
 <h2>Several borewells at the same spot</h2>
-<figure><img src="shots/map-same-spot.jpg" alt="Borewells at one spot"><figcaption>When borewells are at the same place, clicking the circle lists them, newest first. Click one to open it.</figcaption></figure>
-<div class="tip"><p><b>Without internet.</b> The dots and water colours always work. To see streets as well, download the Lucknow map once: <b>Settings &amp; backup → Map without internet</b>.</p></div>
+<figure><img src="shots/map-same-spot.jpg" alt="Borewells at one spot"><figcaption>When borewells are at the same place, clicking the number lists them, newest first. Click one to open it.</figcaption></figure>
+<div class="tip"><p><b>Without internet.</b> The numbers and water colours always work. To see streets as well, download the Lucknow map once: <b>Settings &amp; backup → Map without internet</b>.</p></div>
 
 <h1>8. Cross-sections</h1>
 <p class="lead">A cross-section shows the soil layers underground along a line, as if the ground were cut open.</p>
 <ol>
-  <li>Choose <b class="ui">Cross-section</b>. Click the map where the line should start, then where it should end. Or try <b class="ui">North to south</b> or <b class="ui">West to east</b>.</li>
+  <li>Choose <b class="ui">Cross-section</b>. Click the map where the line should start, then where it should end. Or choose a ready line: <b class="ui">North to south</b> or <b class="ui">West to east</b>.</li>
   <li>Drag <b>A</b> or <b>A′</b> to move the ends. Drag the small dot in the middle of the line to bend it, for example to follow a road. Double-click a bend to remove it.</li>
   <li>The slider sets how far from the line a borewell may be and still be used.</li>
 </ol>
-<figure><img src="shots/section-line.jpg" alt="A cross-section line on the map"><figcaption>The line from A to A′, and the borewells near it that are used.</figcaption></figure>
-<figure><img src="shots/section-drawing.jpg" alt="The cross-section drawing"><figcaption>The coloured columns are measured. What is drawn between them is an estimate.</figcaption></figure>
+<figure><img src="shots/section-drawing.jpg" alt="The cross-section drawing"><figcaption>The coloured columns are measured. What is drawn between them is an estimate. The number on top is the water level.</figcaption></figure>
+<figure><img src="shots/section-line.jpg" alt="A cross-section line on the map"><figcaption>Under the drawing: the line from A to A′, and the borewells near it that are used.</figcaption></figure>
 <div class="warn"><p><b>Only the columns are measured.</b> Between two borewells StrataField joins matching layers with straight lines. The real layer may be deeper, shallower or broken. The further apart the borewells, the rougher the estimate; beyond about 5 km nothing is drawn.</p></div>
-<p><b class="ui">Save</b> keeps the line for next time. <b class="ui">Save as PDF</b> and <b class="ui">Save as picture</b> make a file to print or send. Under <b>More options</b> you can show heights above sea level, so the borewells stand at their real ground height.</p>
+<p><b class="ui">Save</b> keeps the line for next time. <b class="ui">PDF</b> and <b class="ui">Picture</b> make a file to print or send. Under <b>Show</b> you can turn on heights above sea level, so the borewells stand at their real ground height.</p>
 
 <h1>9. Make PDF reports and Excel files</h1>
 <figure><img src="shots/export.jpg" alt="The Export screen"><figcaption>Choose which borewells, then what kind of file.</figcaption></figure>

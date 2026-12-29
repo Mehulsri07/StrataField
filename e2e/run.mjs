@@ -404,7 +404,7 @@ try {
   // ── Map and cross-section ──────────────────────────────────────────────
   const map = await page(`
     location.hash = '#/map'; await __t.wait(2500);
-    return { pins: document.querySelectorAll('.leaflet-overlay-pane path.leaflet-interactive, .strata-cluster').length,
+    return { pins: document.querySelectorAll('main .strata-level, main .strata-level-old').length,
       heat: !!document.querySelector('.leaflet-image-layer, .leaflet-overlay-pane canvas, .leaflet-overlay-pane img') };`);
   check("The map shows the borewells with water-depth colours", map.pins >= 1 && map.heat, JSON.stringify(map));
 
@@ -413,15 +413,15 @@ try {
     const mk = (code, date, waterLevel) => __t.invoke('borewell_create', { input: { borewellId: code, ownerName: 'Same spot', city: 'Lucknow', date, waterLevel, latitude: 26.95, longitude: 81.05 } });
     const a = await mk('SPOT-2016', '2016-05-01', 60), b = await mk('SPOT-2026', '2026-09-01', 90);
     location.hash = '#/'; await __t.wait(300); location.hash = '#/map?select=' + b.id; await __t.wait(2500); // let the map settle on them
-    const bubble = await __t.until(() => [...document.querySelectorAll('.strata-cluster')].find(c => c.innerText.trim() === '2'), 10000);
+    const bubble = await __t.until(() => [...document.querySelectorAll('.strata-count')].find(c => c.innerText.trim() === '2'), 10000);
     bubble.click();
     // Wait for the list itself, and read it without depending on the popup having finished appearing.
     const popup = await __t.until(() => { const p = document.querySelector('.leaflet-popup-content'); return p && /SPOT-2016/.test(p.textContent) ? p : null; }, 8000);
     const listed = [...popup.querySelectorAll('b, button')].map(e => e.textContent.trim()).join(' | ');
     __t.btn('SPOT-2016', popup).click();
-    const card = await __t.until(() => document.querySelector('[role="dialog"][aria-label="SPOT-2016 details"]'), 5000).catch(() => null);
+    const card = await __t.until(() => document.querySelector('[aria-label="SPOT-2016 details"]'), 5000).catch(() => null);
     // Which readings count: the last 3 years by default (the 2016 one is left out), or all of them.
-    const since = () => /going by readings since \\d{4}/.test(__t.text());
+    const since = () => /Reading from before \\d/.test(__t.text());
     const byDefault = since();
     await __t.choose(document.querySelector('[aria-label="Which water readings to use"]'), 'All readings');
     const all = !since();
@@ -526,29 +526,27 @@ try {
     const saved = made.map(i => [i.borewell.borewellId, i.borewell.ownerName, i.borewell.project, i.strata.map(l => l.endDepth + (l.remarks ? ' ' + l.remarks : '')).join(',')].join(' | '));
     // Add locations: the map opens for the first borewell without one; skipping brings up the next.
     __t.btn('Add their locations').click();
-    const title = () => document.querySelector('[role="dialog"] h2')?.textContent ?? '';
-    await __t.until(() => /^Where is /.test(title()), 8000);
-    const firstUp = title();
-    __t.btn('Skip this one').click(); await __t.until(() => /^Where is /.test(title()) && title() !== firstUp, 8000);
-    __t.btn('Stop for now').click(); await __t.wait(400);
-    // Choosing one from the list puts it next; a click on the map and "Use this location" saves it.
-    [...document.querySelectorAll('main li')].find(li => /Two wells 2/.test(li.innerText)).querySelector('button').click();
-    await __t.until(() => title() === 'Where is Two wells 2?', 8000);
+    const listed = (id) => [...document.querySelectorAll('main aside li button')].find(b => b.querySelector('[title="' + id + '"]'));
+    const title = () => document.querySelector('main aside li button[aria-pressed="true"] [title]')?.title ?? '';
+    const firstUp = await __t.until(title, 8000);
+    __t.btn('Skip for now').click(); await __t.until(() => title() && title() !== firstUp, 8000);
+    // Choosing one from the list puts it next; a click on the map and "Use this spot" saves it.
+    listed('Two wells 2').click();
+    await __t.until(() => title() === 'Two wells 2', 8000);
     // The address is searched in a few ways first, so the box fills in once that is done.
     const prefilled = await __t.until(() => document.querySelector('[role="combobox"][aria-label="Search for a place"]')?.value, 20000);
-    const m = await __t.until(() => document.querySelector('[role="dialog"] .leaflet-container')); await __t.wait(800);
+    const m = await __t.until(() => document.querySelector('main .leaflet-container')); await __t.wait(800);
     const box = m.getBoundingClientRect();
     m.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: box.left + box.width / 2 + 40, clientY: box.top + box.height / 2 + 30 })); await __t.wait(300);
-    __t.btn('Use this location').click();
+    __t.btn('Use this spot').click();
     await __t.until(async () => (await mine())[1].borewell.latitude != null, 8000);
     const after = await mine();
-    const placed = [after[1].borewell.locationSource, after[0].borewell.latitude == null, !/Two wells 2/.test(document.querySelector('main').innerText)].join(' | ');
-    document.querySelector('[role="dialog"]') && __t.btn('Stop for now')?.click(); await __t.wait(300);
+    const placed = [after[1].borewell.locationSource, after[0].borewell.latitude == null, !listed('Two wells 2')].join(' | ');
     for (const i of after) { await __t.invoke('borewell_delete', { id: i.borewell.id }); await __t.invoke('borewell_delete_permanently', { id: i.borewell.id }); }
     return { rows, saved, firstUp, prefilled, placed };`);
   check("A sheet with two logs gives two rows on the Import screen", batch.rows.length === 2 && /^Two wells.xlsx/.test(batch.rows[0]) && /\(log 2\)/.test(batch.rows[1]), batch.rows.join(" ; "));
   check("Details edited in the Import table, a zone for every file and a soil's note are saved", batch.saved.join(" ; ") === "Two wells | North Gate | Zone Batch | 40,120 Good,150 ; Two wells 2 | Second Owner | Zone Batch | 60,180,220", batch.saved.join(" ; "));
-  check("Add locations goes through the borewells without one: skip, choose one, click the map", /^Where is /.test(batch.firstUp) && /Station Road/.test(batch.prefilled) && batch.placed === "map | true | true", `${batch.firstUp} / ${batch.prefilled} / ${batch.placed}`);
+  check("Add locations goes through the borewells without one: skip, choose one, click the map", batch.firstUp && /Station Road/.test(batch.prefilled) && batch.placed === "map | true | true", `${batch.firstUp} / ${batch.prefilled} / ${batch.placed}`);
 
   // ── History ────────────────────────────────────────────────────────────
   const history = await page(`

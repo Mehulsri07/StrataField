@@ -12,7 +12,7 @@ import { BorewellPins } from "./BorewellPins";
 import { text } from "@/text";
 
 /** `found` is the name of the searched place the point came from; absent when it was clicked on the map. */
-interface Point { latitude: number; longitude: number; found?: string }
+export interface Point { latitude: number; longitude: number; found?: string }
 
 export function ClickToPlace({ onPick }: { onPick: (p: Point) => void }) {
   useMapEvents({ click: (e) => onPick({ latitude: e.latlng.lat, longitude: e.latlng.lng }) });
@@ -130,17 +130,11 @@ function PlaceSearch({ initial, tries, onChoose }: { initial: string; tries?: st
   );
 }
 
-/**
- * Choose a borewell's position: search for a place to jump there, then click the exact spot.
- * Other borewells are shown faintly for reference.
- */
-export function MapPicker({ open, initial, search = "", tries, hint, others, heading, detail, onClose, onPick, onSkip }: {
-  open: boolean;
-  initial: Point | null;
-  /** When borewells are placed one after another: whose turn it is, and a way to leave it for later. */
-  heading?: string;
-  detail?: string;
-  onSkip?: () => void;
+type PickMapProps = {
+  /** Where the borewell is now, when it already has a location: the map opens there and nothing is searched. */
+  initial?: Point | null;
+  point: Point | null;
+  onPoint: (p: Point) => void;
   /** What to search for as soon as the map opens, e.g. the address typed in the form. */
   search?: string;
   /** Searches to try in turn when the map opens (see `searchTries`); used instead of `search`. */
@@ -148,57 +142,61 @@ export function MapPicker({ open, initial, search = "", tries, hint, others, hea
   /** Borewells already placed at the same site or colony: the map opens on them. Only a view. */
   hint?: PlaceHint | null;
   others: Borewell[];
-  onClose: () => void;
-  onPick: (p: Point) => void;
-}) {
-  const [point, setPoint] = useState<Point | null>(initial);
+};
+
+/** The map itself, with the place search over it: a click, or a place chosen from the matches, sets the spot. */
+export function PickMap({ initial, point, onPoint, search = "", tries, hint, others }: PickMapProps) {
   const map = useRef<LeafletMap | null>(null);
   // Opened on the remembered place: close enough to click a spot, or to see a whole site.
   const [[south, west], [north, east]] = hint?.bounds ?? [[0, 0], [0, 0]];
   const near = !initial && hint ? { center: [(south + north) / 2, (west + east) / 2] as [number, number], zoom: north - south < 0.004 && east - west < 0.004 ? 17 : 16 } : null;
   return (
+    <>
+      <BaseMap className="cursor-crosshair" center={initial ? [initial.latitude, initial.longitude] : near?.center} zoom={initial ? 16 : near?.zoom ?? 12} onReady={(m) => { map.current = m; }}>
+        <BorewellPins borewells={others} faint />
+        {near && hint?.borewells.map((b) => (
+          <CircleMarker key={b.id} center={[b.latitude!, b.longitude!]} radius={6} interactive={false} pathOptions={{ color: "#16202a", weight: 2, fill: false }}>
+            <Tooltip permanent direction="top" offset={[0, -6]}>{b.borewellId}</Tooltip>
+          </CircleMarker>
+        ))}
+        <ClickToPlace onPick={onPoint} />
+        {point && <PlacedPin point={point} />}
+      </BaseMap>
+      <PlaceSearch
+        initial={search}
+        tries={initial ? undefined : tries}
+        onChoose={(p) => {
+          onPoint({ latitude: p.latitude, longitude: p.longitude, found: [p.name, p.detail].filter(Boolean).join(", ") });
+          map.current?.setView([p.latitude, p.longitude], 17);
+        }}
+      />
+    </>
+  );
+}
+
+/** Choose a borewell's position: search for a place to jump there, then click the exact spot. */
+export function MapPicker({ open, initial, onClose, onPick, ...map }: Omit<PickMapProps, "point" | "onPoint"> & {
+  open: boolean;
+  initial: Point | null;
+  onClose: () => void;
+  onPick: (p: Point) => void;
+}) {
+  const [point, setPoint] = useState<Point | null>(initial);
+  return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>{heading ?? "Pick the borewell on the map"}</DialogTitle>
-          <DialogDescription>
-            {detail && <span className="mb-1 block text-foreground">{detail}</span>}
-            {near && hint
-              ? <>The map shows the {hint.borewells.length === 1 ? "borewell" : `${hint.borewells.length} borewells`} already placed that mention “{hint.word}”. Click exactly where this one is: each borewell on a site is in a different spot. </>
-              : "Search for a place to go there, then zoom in and click exactly where the borewell is. "}
-            Click again to move it.
-          </DialogDescription>
+          <DialogTitle>Pick the borewell on the map</DialogTitle>
+          <DialogDescription>Search for a place to go there, then zoom in and click exactly where the borewell is. Click again to move it.</DialogDescription>
         </DialogHeader>
         <div className="relative h-[60vh] min-h-[360px] overflow-hidden rounded-md border border-border">
-          {open && (
-            <>
-              <BaseMap center={initial ? [initial.latitude, initial.longitude] : near?.center} zoom={initial ? 16 : near?.zoom ?? 12} onReady={(m) => { map.current = m; }}>
-                <BorewellPins borewells={others} faint />
-                {near && hint?.borewells.map((b) => (
-                  <CircleMarker key={b.id} center={[b.latitude!, b.longitude!]} radius={6} interactive={false} pathOptions={{ color: "#16202a", weight: 2, fill: false }}>
-                    <Tooltip permanent direction="top" offset={[0, -6]}>{b.borewellId}</Tooltip>
-                  </CircleMarker>
-                ))}
-                <ClickToPlace onPick={setPoint} />
-                {point && <PlacedPin point={point} />}
-              </BaseMap>
-              <PlaceSearch
-                initial={search}
-                tries={initial ? undefined : tries}
-                onChoose={(p) => {
-                  setPoint({ latitude: p.latitude, longitude: p.longitude, found: [p.name, p.detail].filter(Boolean).join(", ") });
-                  map.current?.setView([p.latitude, p.longitude], 17);
-                }}
-              />
-            </>
-          )}
+          {open && <PickMap initial={initial} point={point} onPoint={setPoint} {...map} />}
         </div>
         <DialogFooter>
           <span className="num mr-auto self-center text-sm text-muted-foreground">
             {point ? `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}${point.found ? " · approximate, click the exact spot" : ""}` : "No point chosen yet"}
           </span>
-          <Button variant="outline" onClick={onClose}>{onSkip ? "Stop for now" : text.actions.cancel}</Button>
-          {onSkip && <Button variant="outline" onClick={onSkip}>Skip this one</Button>}
+          <Button variant="outline" onClick={onClose}>{text.actions.cancel}</Button>
           <Button disabled={!point} onClick={() => point && onPick(point)}>Use this location</Button>
         </DialogFooter>
       </DialogContent>

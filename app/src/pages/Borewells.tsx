@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { BorewellListItem, SearchFilters, StrataLayer } from "@strata/core";
 import { missingDetails } from "@strata/core";
@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Page, PageHeader } from "@/components/app/Page";
+import { BAND_BOX, BandSearch, bandToggle, Page, PageHeader } from "@/components/app/Page";
 import { BorewellStatus } from "@/components/app/BorewellStatus";
 import { LIST_SEARCH_KEY } from "@/components/app/nav";
 import { StrataStrip } from "@/components/geology/patterns";
@@ -112,20 +112,13 @@ export function Borewells() {
   const soilItems = [{ value: ALL, label: "Any soil type" }, ...(materials.data ?? []).filter((m) => m.lithologyFamily !== "NONE").map((m) => ({ value: m.id, label: m.name }))];
   const nothingYet = total.data?.length === 0;
 
-  const search = (
-    <div className={cn("relative", isPhone ? "w-full" : "flex-[1_1_220px]")}>
-      <Search className={cn("pointer-events-none absolute top-1/2 -translate-y-1/2", isPhone ? "left-2.5 size-3.5 text-muted-foreground" : "left-4.5 size-5.5 text-[#5a6774]")} aria-hidden="true" />
-      <Input
-        ref={searchRef}
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={text.pages.borewells.search}
-        aria-label="Search borewells"
-        className={isPhone ? "pl-8" : "h-14 border-0 bg-white pl-13 text-lg font-medium text-[#16202a] placeholder:text-[#5a6774] md:text-lg dark:bg-white"}
-      />
+  const searchProps = { ref: searchRef, value: query, onChange: (e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value), placeholder: text.pages.borewells.search };
+  const search = isPhone ? (
+    <div className="relative w-full">
+      <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      <Input type="search" aria-label="Search borewells" className="pl-10" {...searchProps} />
     </div>
-  );
+  ) : <BandSearch label="Search borewells" {...searchProps} />;
   const showMore = shown.length < sorted.length && (
     <Button variant="outline" onClick={() => setPage({ key: listKey, rows: shownCount + PAGE })}>
       Show {Math.min(PAGE, sorted.length - shown.length)} more
@@ -174,8 +167,6 @@ export function Borewells() {
   const open = (id: string) => navigate(`/borewell/${id}`);
   /** Beside the list there is room to look at a borewell first; the dark row, or any row on a small window, opens it. */
   const pick = (id: string) => (id !== chosen?.borewell.id && window.matchMedia(BESIDE).matches ? setChosenId(id) : open(id));
-  const toggle = (on: boolean) => cn("h-14 rounded-lg border-2 px-4.5 text-base", on && "border-white bg-white text-[#07384a] hover:bg-white/90 hover:text-[#07384a]");
-  const pickBox = "h-14! gap-3 rounded-lg border-2 px-4 text-base font-medium dark:bg-transparent dark:hover:bg-accent";
 
   return (
     <Page className="max-w-[1464px]">
@@ -191,15 +182,15 @@ export function Borewells() {
         <div className="mt-6 flex flex-wrap items-center gap-2.5">
           {search}
           <Select value={zone} onValueChange={(v) => setZone(v ?? ALL)} items={zoneItems}>
-            <SelectTrigger aria-label="Zone" className={cn(pickBox, "max-w-60")}><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Zone" className={cn(BAND_BOX, "max-w-60")}><SelectValue /></SelectTrigger>
             <SelectContent>{zoneItems.map((z) => <SelectItem key={z.value} value={z.value}>{z.label}</SelectItem>)}</SelectContent>
           </Select>
           <Select value={soil} onValueChange={(v) => setSoil(v ?? ALL)} items={soilItems}>
-            <SelectTrigger aria-label="Soil type" className={pickBox}><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Soil type" className={BAND_BOX}><SelectValue /></SelectTrigger>
             <SelectContent>{soilItems.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
           </Select>
-          <Button variant="outline" aria-pressed={noLocation} onClick={() => setNoLocation((v) => !v)} className={toggle(noLocation)}>No location</Button>
-          <Button variant="outline" aria-pressed={incomplete} onClick={() => setIncomplete((v) => !v)} className={toggle(incomplete)}>Missing details</Button>
+          <Button variant="outline" aria-pressed={noLocation} onClick={() => setNoLocation((v) => !v)} className={bandToggle(noLocation)}>No location</Button>
+          <Button variant="outline" aria-pressed={incomplete} onClick={() => setIncomplete((v) => !v)} className={bandToggle(incomplete)}>Missing details</Button>
           <Button variant="ghost" aria-expanded={more} onClick={() => setMore((v) => !v)} className="h-14 px-3 text-base">
             {more ? "Fewer filters" : "More filters"} <ChevronDown className={cn("transition-transform", more && "rotate-180")} />
           </Button>

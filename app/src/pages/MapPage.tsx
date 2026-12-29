@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Map as LeafletMap } from "leaflet";
-import type { Borewell } from "@strata/core";
+import type { Borewell, BorewellListItem, StrataLayer } from "@strata/core";
 import { isRecentWater, recentCutoff, waterColour, waterPoints } from "@strata/core";
-import { Droplets, Layers, Maximize, X } from "lucide-react";
+import { Droplets, Layers, MapPin, Maximize, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { LoadError, Page, PageHeader } from "@/components/app/Page";
-import { Chip } from "@/components/app/Chip";
+import { BAND_BOX, BandSearch, bandToggle, LoadError, MAP_ROW, Page, PageHeader } from "@/components/app/Page";
 import { BaseMap } from "@/components/map/BaseMap";
 import { BorewellPins, FitBorewells } from "@/components/map/BorewellPins";
 import { WaterLayer, WaterLegend, WaterPeriod } from "@/components/map/WaterLayer";
@@ -14,7 +13,7 @@ import { StrataStrip } from "@/components/geology/patterns";
 import { useLayerPopup } from "@/components/geology/useLayerPopup";
 import { useBorewells } from "@/lib/data";
 import { useWaterYears } from "@/lib/hooks";
-import { formatDate, waterWithDate } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { text } from "@/text";
 import { cn } from "cn";
 import { isPhone } from "@/lib/platform";
@@ -85,100 +84,119 @@ export function MapPage() {
     );
   }
 
+  const listedNow = q ? listed.filter((b) => [b.borewellId, b.ownerName, b.area, b.ownerPhone, b.project].some((v) => v?.toLowerCase().includes(q))) : listed;
+  const older = borewells.some((b) => b.waterLevel != null && !isRecentWater(b, cutoff));
+
   return (
-    <Page className="max-w-none">
+    <Page full>
       <PageHeader
-        title={`${text.pages.map.title} · ${text.app.city}`}
-        sub={`${located.length} borewell${located.length === 1 ? " has" : "s have"} a location. ${showWater ? `Colours show how deep the water is${borewells.some((b) => b.waterLevel != null && !isRecentWater(b, cutoff)) ? `, going by readings since ${cutoff.slice(0, 4)}` : ""}. Darker means deeper.` : "Water colours are turned off."}`}
+        title={`${q ? `${listedNow.length} of ` : ""}${located.length} on the map`}
         actions={
           <>
-            <WaterPeriod />
-            {missing > 0 && (
-              <Button variant="outline" render={<Link to="/borewells?noLocation=1" />}>
-                <Chip tone="warn">{missing}</Chip> without a location
-              </Button>
-            )}
-            <Button render={<Link to="/section" />}><Layers />See layers between borewells</Button>
+            {missing > 0 && <Button variant="outline" render={<Link to="/locate" />}><MapPin />{missing} without a location</Button>}
+            <Button variant="outline" render={<Link to="/section" />}><Layers />{text.pages.section.title}</Button>
           </>
         }
-      />
-      <LoadError error={items.error} />
+      >
+        <div className="mt-6 flex flex-wrap items-center gap-2.5">
+          <BandSearch label={text.pages.map.phoneSearch} placeholder="Owner, area, zone or ID" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Button variant="outline" aria-pressed={showWater} onClick={() => setShowWater((v) => !v)} className={bandToggle(showWater)}>{text.pages.map.water}</Button>
+          <WaterPeriod className={BAND_BOX} />
+        </div>
+      </PageHeader>
 
-      <div className="grid h-[calc(100dvh-280px)] min-h-[460px] grid-cols-[minmax(0,1fr)_320px] gap-4">
-        <section className="relative min-h-0 overflow-hidden rounded-md border border-border">
+      <div className={MAP_ROW}>
+        <section aria-label="Map" className="relative isolate min-h-0 overflow-hidden">
           <BaseMap onReady={setMap}>
             {showWater && <WaterLayer points={points} />}
-            <BorewellPins borewells={borewells} selectedId={selectedId} onSelect={(b) => setSelectedId(b.id)} />
+            <BorewellPins borewells={q ? listedNow : borewells} levels={showWater} selectedId={selectedId} onSelect={(b) => setSelectedId(b.id)} />
             <FitBorewells borewells={toFit} trigger={fit} />
           </BaseMap>
 
-          <div className="pointer-events-none absolute top-3 left-14 z-[500] flex flex-wrap gap-2">
-            <Button className="pointer-events-auto shadow-panel" variant={showWater ? "default" : "outline"} aria-pressed={showWater} onClick={() => setShowWater((v) => !v)}>
-              <Droplets />Water depth colours
-            </Button>
-            <Button className="pointer-events-auto bg-card shadow-panel" variant="outline" onClick={() => setFit((n) => n + 1)}><Maximize />Show all</Button>
-          </div>
-
-          {showWater && points.length > 0 && <div className="absolute bottom-6 left-3 z-[500]"><WaterLegend /></div>}
-
-          {selected && <SelectedCard item={selected} onClose={() => setSelectedId(null)} onOpen={() => navigate(`/borewell/${selected.borewell.id}`)} onLayer={(l) => showLayer(l)} />}
+          <Button className="absolute top-3 right-3 z-[500] bg-card shadow-panel" variant="outline" onClick={() => setFit((n) => n + 1)}><Maximize />Show all</Button>
+          {showWater && points.length > 0 && <div className="absolute bottom-6 left-3 z-[500]"><WaterLegend older={older ? cutoff : null} /></div>}
 
           {!items.loading && !items.error && located.length === 0 && (
-            <div className="absolute inset-0 z-[500] grid place-items-center bg-card/70 p-6 text-center">
-              <div className="grid max-w-sm gap-2">
-                <p className="font-medium">No borewells have a location yet</p>
-                <p className="text-sm text-muted-foreground">Add a location to a borewell (from a photo's GPS, typed coordinates or the address) and it will appear here.</p>
+            <div className="absolute inset-0 z-[500] grid place-items-center bg-card/80 p-6 text-center">
+              <div className="grid max-w-md gap-2">
+                <p className="text-2xl font-extrabold font-stretch-semi-condensed">No borewells have a location yet</p>
+                <p className="text-base text-muted-foreground">Give a borewell its location, from a photo's GPS, typed coordinates or the address, and it appears here.</p>
               </div>
             </div>
           )}
         </section>
 
-        <section className="flex min-h-0 flex-col rounded-md border border-border">
-          <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-            <h2 className="text-lg">Borewells on the map</h2>
-            <Chip className="ml-auto">{located.length}</Chip>
-          </div>
-          <ul className="min-h-0 flex-1 overflow-auto">
-            {listed.map((b) => (
-              <li key={b.id}>
+        <aside aria-label="Borewells on the map" className="deep flex min-h-0 flex-col bg-(--surface)">
+          <LoadError error={items.error} />
+          {selected ? <Chosen item={selected} onOpen={() => navigate(`/borewell/${selected.borewell.id}`)} onLayer={(l) => showLayer(l)} />
+            : located.length > 0 && <p className="px-6 py-7 text-lg text-muted-foreground">Click a number on the map, or a name here, to see that borewell.</p>}
+          <ul className="min-h-0 flex-1 overflow-auto border-t border-border">
+            {listedNow.map((b) => (
+              <li key={b.id} className="border-b border-border [contain-intrinsic-size:auto_62px] [content-visibility:auto]">
                 <button
                   type="button"
+                  aria-pressed={b.id === selectedId}
                   // Chosen from the list, the borewell may be off the map or inside a group, so the map goes to it.
                   onClick={() => { setSelectedId(b.id); map?.flyTo([b.latitude!, b.longitude!], Math.max(map.getZoom(), 16)); }}
-                  className={cn("grid w-full grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border px-4 py-2.5 text-left hover:bg-muted", b.id === selectedId && "bg-accent")}
+                  className={cn("flex min-h-15.5 w-full items-center gap-3 px-6 py-2 text-left hover:bg-accent", b.id === selectedId && "bg-accent")}
                 >
                   <WaterDot b={b} cutoff={cutoff} />
-                  <span className="min-w-0">
-                    <span className="num block truncate text-[13px] font-medium">{b.borewellId}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{b.area || b.city}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xl leading-tight font-extrabold font-stretch-semi-condensed" title={b.borewellId}>{b.ownerName || b.borewellId}</span>
+                    <span className="block truncate text-[15px] text-muted-foreground">{b.area || b.city}</span>
                   </span>
-                  <span className="num text-xs text-muted-foreground">{b.waterLevel != null ? waterWithDate(b.waterLevel, b.waterLevelOn) : "—"}</span>
+                  <span className="num text-2xl leading-none font-extrabold font-stretch-semi-condensed">{b.waterLevel ?? "—"}</span>
                 </button>
               </li>
             ))}
+            {q && listedNow.length === 0 && <li className="px-6 py-8 text-2xl font-extrabold font-stretch-semi-condensed">No borewells match</li>}
           </ul>
-          <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-            Street maps need internet the first time. Pins and water colours work offline.
-          </p>
-        </section>
+        </aside>
       </div>
       {popup}
     </Page>
   );
 }
 
-function WaterDot({ b, cutoff }: { b: Borewell; cutoff: string }) {
-  const c = isRecentWater(b, cutoff) ? waterColour(b.waterLevel!) : [150, 160, 170];
-  return <span className="size-3 rounded-full border border-card" style={{ background: `rgb(${c.join(",")})` }} aria-hidden="true" />;
+/** The chosen borewell, above the list. */
+function Chosen({ item: { borewell: b, strata }, onOpen, onLayer }: { item: BorewellListItem; onOpen: () => void; onLayer: (l: StrataLayer) => void }) {
+  return (
+    <section aria-label={`${b.borewellId} details`} className="shrink-0 px-6 py-6">
+      <div className="flex gap-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="line-clamp-3 text-[30px] leading-[1.04] wrap-break-word">{b.ownerName || b.borewellId}</h2>
+          <p className="mt-2 text-base text-muted-foreground">
+            {b.area || b.city}
+            {b.ownerName && <span className="num block truncate" title={b.borewellId}>{b.borewellId}</span>}
+            {b.date && <span className="block">Lowered {formatDate(b.date)}</span>}
+          </p>
+        </div>
+        {b.waterLevel != null && (
+          <div className="num shrink-0 text-right">
+            <div className="text-[48px] leading-[0.9] font-black tracking-tight font-stretch-semi-condensed">{b.waterLevel}<span className="text-xl"> ft</span></div>
+            <div className="mt-2 text-[15px] text-muted-foreground">water{b.totalDepth != null && `, of ${b.totalDepth} ft`}{b.waterLevelOn && <span className="block">on {formatDate(b.waterLevelOn)}</span>}</div>
+          </div>
+        )}
+      </div>
+      {strata.length > 0 && <div className="mt-4"><StrataStrip strata={strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} width={292} height={34} onLayerClick={onLayer} /></div>}
+      {b.locationSource === "address" && <p className="mt-3 text-[15px] text-muted-foreground">The place is approximate, from the address.</p>}
+      <Button className="mt-5" onClick={onOpen}>{text.actions.openBorewell}</Button>
+    </section>
+  );
 }
 
+function WaterDot({ b, cutoff }: { b: Borewell; cutoff: string }) {
+  const c = isRecentWater(b, cutoff) ? waterColour(b.waterLevel!) : [150, 160, 170];
+  return <span className="size-3.5 shrink-0 rounded-full border-2 border-white" style={{ background: `rgb(${c.join(",")})` }} aria-hidden="true" />;
+}
+
+/** The chosen borewell, over the phone's map. */
 function SelectedCard({ item, onClose, onOpen, onLayer }: {
-  item: { borewell: Borewell; strata: import("@strata/core").StrataLayer[] };
-  onClose: () => void; onOpen: () => void; onLayer: (l: import("@strata/core").StrataLayer) => void;
+  item: BorewellListItem; onClose: () => void; onOpen: () => void; onLayer: (l: StrataLayer) => void;
 }) {
   const b = item.borewell;
   return (
-    <div className={cn("absolute top-14 right-3 z-[500] grid w-72 grid-cols-1 gap-2.5 rounded-md border border-input bg-card p-3.5 text-sm shadow-panel", isPhone && "inset-x-0 top-auto right-auto bottom-0 z-[700] w-auto rounded-b-none p-4")} role="dialog" aria-label={`${b.borewellId} details`}>
+    <div className="absolute inset-x-0 bottom-0 z-[700] grid grid-cols-1 gap-2.5 rounded-t-md border border-input bg-card p-4 text-sm shadow-panel" role="dialog" aria-label={`${b.borewellId} details`}>
       <div className="flex items-start gap-2">
         <div className="min-w-0">
           <div className="num font-medium text-primary">{b.borewellId}</div>
@@ -186,7 +204,7 @@ function SelectedCard({ item, onClose, onOpen, onLayer }: {
         </div>
         <Button variant="ghost" size="icon-sm" className="ml-auto -mt-1 -mr-1" onClick={onClose} aria-label={text.actions.close}><X /></Button>
       </div>
-      {item.strata.length > 0 && <StrataStrip strata={item.strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} width={isPhone ? 320 : 256} onLayerClick={onLayer} />}
+      {item.strata.length > 0 && <StrataStrip strata={item.strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} width={320} onLayerClick={onLayer} />}
       <dl className="grid grid-cols-2 gap-1">
         <dt className="text-muted-foreground">Total depth</dt><dd className="num text-right">{b.totalDepth != null ? `${b.totalDepth} ft` : "—"}</dd>
         <dt className="text-muted-foreground">Water level</dt><dd className="num text-right">{b.waterLevel != null ? <>{b.waterLevel} ft{b.waterLevelOn && <span className="block text-xs text-muted-foreground">on {formatDate(b.waterLevelOn)}</span>}</> : "—"}</dd>

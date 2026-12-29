@@ -138,6 +138,8 @@
     --warn: #f0c274;
     --ok: #7ddba6;
     --water-ink: #8fd0ff;
+    --water: #3ea0ff;
+    --card: var(--deep);
     color: var(--foreground);
 }
 /* A page header's colour runs the full width of the window, though the page keeps its margins. */
@@ -297,9 +299,34 @@
     font: 700 16px/1 var(--font-sans);
     box-shadow: 0 1px 3px rgba(16, 24, 32, 0.4);
 }
+.strata-level-selected {
+    height: 36px;
+    background: #07384a;
+    color: #ffffff;
+    font-size: 21px;
+}
+/* How many borewells a pin stands for. */
+.strata-count {
+    position: absolute;
+    top: -9px;
+    right: -9px;
+    display: grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #16202a;
+    color: #ffffff;
+    font: 600 11px/1 var(--font-sans);
+}
+.strata-level-old .strata-count {
+    top: -15px;
+    right: -15px;
+}
 .strata-level-old {
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
     border: 1.5px solid #ffffff;
     border-radius: 999px;
     background: var(--water-old);
@@ -330,7 +357,7 @@
     width: 16px;
     height: 16px;
     border-radius: 999px;
-    background: var(--foreground);
+    background: var(--gauge);
     border: 2.5px solid var(--card);
     box-shadow: var(--shadow-panel);
     cursor: grab;

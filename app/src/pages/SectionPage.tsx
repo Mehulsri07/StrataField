@@ -1,19 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useNavigate } from "react-router-dom";
 import { Marker, Polygon, Polyline, CircleMarker, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import type { ElevationGrid, Section } from "@strata/core";
-import { METRES_TO_FEET, groundProfile, heightAt, parseElevationGrid, COVERAGE_KM, MAX_SECTION_BOREWELLS, corridorPolygons, exampleLines, midpoints, placeAlongPath, thinAlongLine, type LatLon } from "@strata/core";
+import { METRES_TO_FEET, groundProfile, heightAt, parseElevationGrid, COVERAGE_KM, corridorPolygons, exampleLines, midpoints, placeAlongPath, thinAlongLine, type LatLon } from "@strata/core";
 import { toast } from "sonner";
-import { Check, Eraser, FolderOpen, Save, Trash2 } from "lucide-react";
+import { Eraser, FileText, ImageDown, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { LoadError, Page, PageHeader, Panel } from "@/components/app/Page";
-import { Chip } from "@/components/app/Chip";
+import { LoadError, Page, PageHeader } from "@/components/app/Page";
 import { useConfirm } from "@/components/app/Confirm";
 import { BaseMap } from "@/components/map/BaseMap";
 import { BorewellPins } from "@/components/map/BorewellPins";
@@ -24,7 +23,6 @@ import { api, isPreview } from "@/lib/api";
 import { useBorewells, useDataVersion, useLoad } from "@/lib/data";
 import { formatWhen } from "@/lib/format";
 import { text } from "@/text";
-import { cn } from "cn";
 
 const handleIcon = (label: string) =>
   L.divIcon({ className: "", html: `<div class="strata-handle">${label}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
@@ -102,8 +100,11 @@ export function SectionPage() {
     };
   }, [showHeights, grid, path]);
 
-  const setLine = (points: LatLon[], id: string | null = null) => { setPath(points); setSelectedKey(null); setOpenSectionId(id); setFitLine((n) => n + 1); };
-  const tap = (p: LatLon) => { if (path.length < 2) { setPath([...path, p]); setSelectedKey(null); } };
+  const top = useRef<HTMLDivElement>(null);
+  /** The drawing is above the map, so a line just drawn brings it into view. */
+  const showDrawing = () => requestAnimationFrame(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  const setLine = (points: LatLon[], id: string | null = null) => { setPath(points); setSelectedKey(null); setOpenSectionId(id); setFitLine((n) => n + 1); showDrawing(); };
+  const tap = (p: LatLon) => { if (path.length < 2) { setPath([...path, p]); setSelectedKey(null); if (path.length === 1) showDrawing(); } };
   const clear = () => { setPath([]); setSelectedKey(null); setOpenSectionId(null); };
   /** Changes the line (moving a point, adding or removing a bend); the saved section no longer matches it. */
   const edit = (next: LatLon[]) => { setPath(next); setSelectedKey(null); setOpenSectionId(null); };
@@ -170,173 +171,154 @@ export function SectionPage() {
     setLine(s.line, s.id);
   };
 
+  const drawn = result && result.placed.length > 0;
+  const [big, small] = step === 1 ? ["Click where the line starts", "Then click where it ends. The soil layers under the line are drawn here."]
+    : step === 2 ? ["Now click where the line ends", "The soil layers under the line are drawn here."]
+      : [`No borewells within ${half} km of this line`, "Include borewells farther away, or draw the line closer to some."];
+
   return (
-    <Page className="max-w-[1500px]">
-      <PageHeader
-        title={text.pages.section.title}
-        sub={`See the soil layers underground along a line you draw across ${text.app.city}.`}
-        actions={a && <Button variant="outline" onClick={clear}><Eraser />Draw a new line</Button>}
-      />
+    <Page className="max-w-[1464px]">
+      <div ref={top}>
+        <PageHeader
+          title={text.pages.section.title}
+          actions={a && (
+            <>
+              <Button variant="outline" onClick={clear}><Eraser />New line</Button>
+              {drawn && <>
+                <Button variant="outline" disabled={isPreview} onClick={savePicture}><ImageDown />Picture</Button>
+                <Button variant="outline" disabled={isPreview} onClick={savePdf}><FileText />PDF</Button>
+                <Button disabled={isPreview} onClick={() => setNaming(saved.data?.find((s) => s.id === openSectionId)?.name ?? `A–A′ ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`)}>Save</Button>
+              </>}
+            </>
+          )}
+        >
+          {!result || !drawn ? (
+            <div className="grid min-h-40 place-content-center gap-2 py-6 text-center" role="status">
+              <p className="text-[34px] leading-tight font-black font-stretch-semi-condensed">{big}</p>
+              <p className="text-lg text-muted-foreground">{small}</p>
+            </div>
+          ) : (
+            <>
+              <p className="num mt-3 text-lg text-muted-foreground">
+                {result.lengthKm.toFixed(1)} km, {result.placed.length === 1 ? "1 borewell" : `${result.placed.length} borewells`}.
+                {result.near > result.placed.length && ` These are the ones closest to the line, spread along it, of ${result.near} nearby.`}
+                {bends > 0 && " Distances are measured along the line."}
+                {stretch > 1 && ` Depth is stretched ${stretch} times, so thin layers can be seen.`}
+              </p>
+              <div className="mt-4 overflow-x-auto">
+                <SectionDrawing
+                  placed={result.placed} lengthKm={result.lengthKm} showEstimates={showEstimates} showWater={showWater} ground={ground} selectedKey={selectedKey}
+                  onLayer={(layer) => { setSelectedKey(`l${layer.id}`); showLayer(layer); }}
+                  onEstimate={(sel, key) => { setSelectedKey(key); showSelection(sel); }}
+                />
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border pt-4 text-[15px]">
+                <Legend swatch={<rect x="7" y="0" width="12" height="14" fill="#D4B862" stroke="var(--foreground)" strokeWidth="1.4" />}>Measured</Legend>
+                <Legend swatch={<><rect width="26" height="14" fill="#2e2a24" /><rect width="26" height="14" fill={FAMILY_COLOURS.SAND} fillOpacity="0.5" /><path d="M0 13H26" stroke="var(--foreground)" strokeDasharray="6 4" /></>}>Estimate (within {COVERAGE_KM.estimate} km)</Legend>
+                <Legend swatch={<><rect width="26" height="14" fill="#2e2a24" /><rect width="26" height="14" fill={FAMILY_COLOURS.SAND} fillOpacity="0.28" /><path d="M0 13H26" stroke="var(--foreground)" strokeDasharray="1.5 4" /></>}>Rough estimate ({COVERAGE_KM.estimate} to {COVERAGE_KM.rough} km)</Legend>
+                <Legend swatch={<rect width="26" height="14" fill="url(#p-diagonal)" stroke="var(--input)" />}>Not enough borewells</Legend>
+                <Legend swatch={<path d="M0 7H26" stroke="var(--water)" strokeWidth="4" />}>Water level</Legend>
+                {ground && <Legend swatch={<path d="M0 9L9 5L17 8L26 4" stroke="#6b8e23" strokeWidth="2" fill="none" />}>Ground (approximate)</Legend>}
+                <span className="text-muted-foreground">Click any layer to see where it comes from.</span>
+              </div>
+            </>
+          )}
+        </PageHeader>
+      </div>
       <LoadError error={items.error} />
 
-      <ol className="grid gap-3 rounded-md border border-border px-4 py-3.5 md:grid-cols-3" aria-label="Steps">
-        {[
-          ["Tap where the line starts", step === 1 ? "Click anywhere on the map below" : "Point A is set"],
-          ["Tap where the line ends", step <= 2 ? "Click a second point on the map" : "Drag A or A′ to move them, or drag a dot on the line to bend it"],
-          ["Read the layers", step === 3 ? `${result?.placed.length ?? 0} borewells near the line are used` : "The picture appears once the line is drawn"],
-        ].map(([title, body], i) => {
-          const n = i + 1, done = step > n || (n === 3 && step === 3), now = step === n;
-          return (
-            <li key={title} className="flex items-start gap-2.5 text-sm" aria-current={now ? "step" : undefined}>
-              <span className={cn("grid size-7 shrink-0 place-items-center rounded-full border-2 font-semibold",
-                done ? "border-ok text-ok" : now ? "border-primary bg-primary text-primary-foreground" : "border-input text-muted-foreground")}>
-                {done ? <Check className="size-4" /> : n}
-              </span>
-              <span><b className={cn(now && "text-primary")}>{title}</b><br /><span className="text-muted-foreground">{body}</span></span>
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="grid items-start gap-x-8 gap-y-7 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)]">
-        <section className="relative h-[460px] overflow-hidden rounded-md border border-border">
-          <BaseMap className={step < 3 ? "cursor-crosshair" : undefined}>
-            <BorewellPins borewells={wells.map((w) => w.borewell)} faint />
-            {step < 3 && <TapToPlace onTap={tap} />}
-            <FitLine path={path} trigger={fitLine} />
-            {b && corridorPolygons(path, half).map((band, i) => (
-              <Polygon key={`c${i}`} positions={band} pathOptions={{ color: "#0d6883", weight: 1, dashArray: "4 3", fillOpacity: 0.1 }} />
-            ))}
-            {result?.placed.map((p) => (
-              <Polyline key={p.item.borewell.id} positions={[[p.item.borewell.latitude!, p.item.borewell.longitude!], p.foot]} pathOptions={{ color: "#0d6883", weight: 1.2 }} />
-            ))}
-            {result?.placed.map((p) => (
-              <CircleMarker key={`u${p.item.borewell.id}`} center={[p.item.borewell.latitude!, p.item.borewell.longitude!]} radius={6} pathOptions={{ color: "#ffffff", weight: 2, fillColor: "#0d6883", fillOpacity: 1 }} />
-            ))}
-            {b && <Polyline positions={path} pathOptions={{ color: "#16202a", weight: 2.5, className: "strata-section-line" }} />}
-            {b && midpoints(path).map((m, i) => (
-              <Marker key={`m${i}-${path.length}`} position={m} icon={midIcon} draggable
-                eventHandlers={{ dragend: (e) => edit([...path.slice(0, i + 1), moved(e), ...path.slice(i + 1)]) }} />
-            ))}
-            {path.slice(1, -1).map((p, j) => (
-              <Marker key={`b${j}-${path.length}`} position={p} icon={bendIcon} draggable
-                eventHandlers={{
-                  dragend: (e) => edit(path.map((q, k) => (k === j + 1 ? moved(e) : q))),
-                  dblclick: () => edit(path.filter((_, k) => k !== j + 1)),
-                }} />
-            ))}
-            {a && <Marker position={a} icon={handleIcon("A")} draggable eventHandlers={{ dragend: (e) => edit([moved(e), ...path.slice(1)]) }} />}
-            {b && <Marker position={b} icon={handleIcon("A′")} draggable eventHandlers={{ dragend: (e) => edit([...path.slice(0, -1), moved(e)]) }} />}
-          </BaseMap>
-          {step < 3 && (
-            <div className="pointer-events-none absolute top-3 left-1/2 z-[500] -translate-x-1/2 rounded-md bg-foreground px-3 py-1.5 text-[13px] font-medium whitespace-nowrap text-background shadow-panel">
-              {step === 1 ? "Tap where the line should start" : "Now tap where the line should end"}
-            </div>
-          )}
-        </section>
-
-        <div className="grid min-w-0 gap-7">
-          <Panel title="Borewells used" actions={<span className="text-xs text-muted-foreground">In order from A to A′</span>} bodyClassName="grid gap-3">
-            <label className="grid gap-2 text-sm" htmlFor="s-half">
-              <span>Include borewells within <b className="num">{half} km</b> of the line</span>
-              <Slider id="s-half" value={[half]} min={0.5} max={5} step={0.25} onValueChange={(v) => setHalf(Array.isArray(v) ? v[0] : v)} />
-            </label>
-            {!result ? <p className="text-sm text-muted-foreground">Borewells near your line will be listed here.</p>
-              : result.placed.length === 0 ? <p className="text-sm text-muted-foreground">No borewells within {half} km of this line. Move the slider to include borewells farther away, or draw the line closer to some borewells.</p>
-              : (
-                <ul className="grid max-h-44 overflow-auto rounded-md border border-border">
-                  {result.placed.map((p) => (
-                    <li key={p.item.borewell.id}>
-                      <button type="button" onClick={() => navigate(`/borewell/${p.item.borewell.id}`)} className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-border px-3 py-2 text-left text-sm hover:bg-muted">
-                        <span className="min-w-0 truncate">{p.item.borewell.area || p.item.borewell.borewellId}<span className="num block text-xs text-muted-foreground">{p.item.borewell.borewellId}</span></span>
-                        <span className="num text-xs">{p.alongKm.toFixed(1)} km from A</span>
-                        <span className="num w-24 text-right text-xs text-muted-foreground">{Math.abs(p.offsetKm).toFixed(1)} km off {Math.abs(p.offsetKm) > half * 0.66 && <Chip>far</Chip>}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-          </Panel>
-
-          <Panel title="Or try an example line" bodyClassName="flex flex-wrap gap-2">
+      <div className="grid items-start gap-x-9 gap-y-8 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+        <section className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5 pb-3.5">
             {examples ? (
               <>
+                <span className="text-base text-muted-foreground">Ready lines:</span>
                 <Button variant="outline" onClick={() => setLine(examples.northSouth)}>North to south</Button>
                 <Button variant="outline" onClick={() => setLine(examples.westEast)}>West to east</Button>
               </>
-            ) : <p className="text-sm text-muted-foreground">Examples appear once two borewells have a location.</p>}
-            {(saved.data?.length ?? 0) > 0 && <span className="w-full pt-2 text-xs font-medium text-muted-foreground">Saved cross-sections</span>}
+            ) : <p className="text-base text-muted-foreground">Ready lines appear once two borewells have a location.</p>}
             {saved.data?.map((s) => (
-              <span key={s.id} className="inline-flex items-center gap-1">
-                <Button variant={s.id === openSectionId ? "secondary" : "outline"} onClick={() => openSaved(s)} title={`Saved ${formatWhen(s.updatedAt)}`}><FolderOpen />{s.name}</Button>
-                <Button variant="ghost" size="icon-sm" aria-label={`Delete ${s.name}`}
+              <span key={s.id} className="inline-flex max-w-full items-center rounded-md border border-input">
+                <Button variant={s.id === openSectionId ? "secondary" : "ghost"} className="min-w-0 shrink border-0" onClick={() => openSaved(s)} title={`Saved ${formatWhen(s.updatedAt)}`}><span className="truncate">{s.name}</span></Button>
+                <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={`Delete ${s.name}`}
                   onClick={async () => { if (await ask({ title: `Delete the cross-section “${s.name}”?`, body: "Only the saved line is deleted. Borewells are not touched.", confirmLabel: "Delete cross-section", danger: true })) { await api.sections.remove(s.id); if (s.id === openSectionId) setOpenSectionId(null); bump(); } }}>
                   <Trash2 />
                 </Button>
               </span>
             ))}
-          </Panel>
+          </div>
+          <section aria-label="Map" className="relative isolate h-[560px] overflow-hidden rounded-lg">
+            <BaseMap className={step < 3 ? "cursor-crosshair" : undefined}>
+              <BorewellPins borewells={wells.map((w) => w.borewell)} faint />
+              {step < 3 && <TapToPlace onTap={tap} />}
+              <FitLine path={path} trigger={fitLine} />
+              {b && corridorPolygons(path, half).map((band, i) => (
+                <Polygon key={`c${i}`} positions={band} pathOptions={{ color: "#0d6883", weight: 1, dashArray: "4 3", fillOpacity: 0.1 }} />
+              ))}
+              {result?.placed.map((p) => (
+                <Polyline key={p.item.borewell.id} positions={[[p.item.borewell.latitude!, p.item.borewell.longitude!], p.foot]} pathOptions={{ color: "#0d6883", weight: 1.2 }} />
+              ))}
+              {result?.placed.map((p) => (
+                <CircleMarker key={`u${p.item.borewell.id}`} center={[p.item.borewell.latitude!, p.item.borewell.longitude!]} radius={6} pathOptions={{ color: "#ffffff", weight: 2, fillColor: "#0d6883", fillOpacity: 1 }} />
+              ))}
+              {b && <Polyline positions={path} pathOptions={{ color: "#16202a", weight: 3, className: "strata-section-line" }} />}
+              {b && midpoints(path).map((m, i) => (
+                <Marker key={`m${i}-${path.length}`} position={m} icon={midIcon} draggable
+                  eventHandlers={{ dragend: (e) => edit([...path.slice(0, i + 1), moved(e), ...path.slice(i + 1)]) }} />
+              ))}
+              {path.slice(1, -1).map((p, j) => (
+                <Marker key={`b${j}-${path.length}`} position={p} icon={bendIcon} draggable
+                  eventHandlers={{
+                    dragend: (e) => edit(path.map((q, k) => (k === j + 1 ? moved(e) : q))),
+                    dblclick: () => edit(path.filter((_, k) => k !== j + 1)),
+                  }} />
+              ))}
+              {a && <Marker position={a} icon={handleIcon("A")} draggable eventHandlers={{ dragend: (e) => edit([moved(e), ...path.slice(1)]) }} />}
+              {b && <Marker position={b} icon={handleIcon("A′")} draggable eventHandlers={{ dragend: (e) => edit([...path.slice(0, -1), moved(e)]) }} />}
+            </BaseMap>
+            {step < 3 && (
+              <div className="pointer-events-none absolute top-3 left-1/2 z-[500] -translate-x-1/2 rounded-md bg-foreground px-4 py-2 text-base font-semibold whitespace-nowrap text-background shadow-panel">
+                {step === 1 ? "Click where the line should start" : "Now click where the line should end"}
+              </div>
+            )}
+          </section>
+          <p className="pt-3 text-base text-muted-foreground">
+            {step === 3 ? "Drag A or A′ to move the line. Drag a dot on it to bend it, and double-click a bend to remove it." : "Click two spots on the map, or choose a ready line."}
+          </p>
+        </section>
+
+        <div className="grid min-w-0 gap-7">
+          <section>
+            <h2 className="pb-3 text-[34px] leading-tight">Borewells used</h2>
+            <label className="grid gap-3.5 pb-5 text-base" htmlFor="s-half">
+              <span>Within <b className="num text-2xl font-extrabold font-stretch-semi-condensed">{half} km</b> of the line</span>
+              <Slider id="s-half" value={[half]} min={0.5} max={5} step={0.25} onValueChange={(v) => setHalf(Array.isArray(v) ? v[0] : v)} />
+            </label>
+            {!drawn ? <p className="border-t border-border py-3.5 text-base text-muted-foreground">{result ? `None within ${half} km.` : "They are listed here once the line is drawn."}</p> : (
+              <ol className="max-h-[420px] overflow-auto border-t border-border">
+                {result.placed.map(({ item: { borewell: w }, alongKm, offsetKm }) => (
+                  <li key={w.id} className="border-b border-border">
+                    <button type="button" onClick={() => navigate(`/borewell/${w.id}`)} className="flex w-full items-center gap-3.5 px-1 py-2.5 text-left hover:bg-muted">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xl leading-tight font-extrabold font-stretch-semi-condensed" title={w.borewellId}>{w.ownerName || w.borewellId}</span>
+                        <span className="block truncate text-[15px] text-muted-foreground">{w.area || w.city}</span>
+                      </span>
+                      <span className="num shrink-0 text-right text-[15px]">{alongKm.toFixed(1)} km from A<br /><span className={Math.abs(offsetKm) > half * 0.66 ? "text-warn" : "text-muted-foreground"}>{Math.abs(offsetKm).toFixed(1)} km off the line</span></span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+          <fieldset className="grid gap-1 text-base">
+            <legend className="pb-1.5 text-2xl font-extrabold font-stretch-semi-condensed">Show</legend>
+            <label className="flex min-h-11 items-center gap-3"><Checkbox checked={showEstimates} onCheckedChange={(v) => setShowEstimates(!!v)} />Estimated layers between borewells</label>
+            <label className="flex min-h-11 items-center gap-3"><Checkbox checked={showWater} onCheckedChange={(v) => setShowWater(!!v)} />Water level</label>
+            <label className="flex min-h-11 items-center gap-3"><Checkbox checked={showHeights} onCheckedChange={(v) => setShowHeights(!!v)} />Heights above sea level</label>
+            {showHeights && <p className="text-[15px] text-muted-foreground">Heights come from satellite data (SRTM, via Terrain Tiles on AWS) and are right within a few metres; in built-up areas they partly include buildings. A ground height recorded with a borewell is used instead.</p>}
+          </fieldset>
         </div>
       </div>
-
-      <Panel
-        title="Layers along the line"
-        framed
-        actions={result && result.placed.length > 0 && (
-          <>
-            <Button variant="outline" disabled={isPreview} onClick={() => setNaming(saved.data?.find((s) => s.id === openSectionId)?.name ?? `A–A′ ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`)}><Save />Save</Button>
-            <Button variant="outline" disabled={isPreview} onClick={savePdf}>Save as PDF</Button>
-            <Button variant="outline" disabled={isPreview} onClick={savePicture}>Save as picture</Button>
-          </>
-        )}
-      >
-        {!result ? (
-          <p className="px-4 py-12 text-center text-sm text-muted-foreground">Draw a line on the map to see the layers underneath it.</p>
-        ) : (
-          <>
-            <div className="flex flex-wrap gap-x-6 gap-y-1 border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
-              <span>Line length <b className="num text-foreground">{result.lengthKm.toFixed(1)} km</b></span>
-              <span>Borewells used <b className="num text-foreground">{result.placed.length}</b></span>
-              {result.near > result.placed.length && (
-                <span className="text-foreground">Showing the {MAX_SECTION_BOREWELLS} borewells closest to the line, spread along it, of <b className="num">{result.near}</b> nearby. Make the corridor narrower to see others.</span>
-              )}
-              {bends > 0 && <span>Bends <b className="num text-foreground">{bends}</b> <span className="text-muted-foreground">(distances are measured along the line)</span></span>}
-              {stretch > 1 && <span title="The picture is much wider than it is deep, so depth is stretched to make layers readable">Depth stretched <b className="num text-foreground">{stretch}×</b> so thin layers are visible</span>}
-            </div>
-            <div className="overflow-x-auto px-3 pt-2">
-              <SectionDrawing
-                placed={result.placed} lengthKm={result.lengthKm} showEstimates={showEstimates} showWater={showWater} ground={ground} selectedKey={selectedKey}
-                onLayer={(layer) => { setSelectedKey(`l${layer.id}`); showLayer(layer); }}
-                onEstimate={(sel, key) => { setSelectedKey(key); showSelection(sel); }}
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-              <Legend swatch={<rect x="7" y="0" width="12" height="14" fill="#D4B862" stroke="var(--foreground)" strokeWidth="1.4" />}>Measured at the borewell</Legend>
-              <Legend swatch={<><rect width="26" height="14" fill={FAMILY_COLOURS.CLAY} fillOpacity="0.5" /><path d="M0 13H26" stroke="var(--foreground)" strokeDasharray="6 4" /></>}>Estimate (borewells within {COVERAGE_KM.estimate} km)</Legend>
-              <Legend swatch={<><rect width="26" height="14" fill={FAMILY_COLOURS.CLAY} fillOpacity="0.22" /><path d="M0 13H26" stroke="var(--foreground)" strokeDasharray="1.5 4" /></>}>Rough estimate ({COVERAGE_KM.estimate}–{COVERAGE_KM.rough} km apart)</Legend>
-              <Legend swatch={<rect width="26" height="14" fill="url(#p-diagonal)" stroke="var(--input)" />}>Not enough borewells</Legend>
-              <Legend swatch={<path d="M0 7H26" stroke="var(--water)" strokeWidth="2.5" />}>Water level</Legend>
-              {ground && <Legend swatch={<path d="M0 9L9 5L17 8L26 4" stroke="#6b8e23" strokeWidth="2" fill="none" />}>Ground (approximate, from elevation data)</Legend>}
-            </div>
-            <details className="border-t border-border">
-              <summary className="cursor-pointer px-4 py-2.5 text-[13px] font-medium text-muted-foreground">More options</summary>
-              <div className="flex flex-wrap gap-5 px-4 pb-3 text-sm">
-                <label className="flex items-center gap-2"><Checkbox checked={showEstimates} onCheckedChange={(v) => setShowEstimates(!!v)} />Show estimated layers between borewells</label>
-                <label className="flex items-center gap-2"><Checkbox checked={showWater} onCheckedChange={(v) => setShowWater(!!v)} />Show water level</label>
-                <label className="flex items-center gap-2"><Checkbox checked={showHeights} onCheckedChange={(v) => setShowHeights(!!v)} />Show heights above sea level</label>
-              </div>
-            </details>
-            {ground && (
-              <p className="border-t border-border px-4 py-2.5 text-sm text-muted-foreground">
-                Borewells stand at their ground height, so layers line up by height above sea level. Heights come from satellite elevation data (SRTM, via Terrain Tiles on AWS) and are approximate, within a few metres; in built-up areas they partly include buildings. A borewell with a recorded ground height uses that instead.
-              </p>
-            )}
-            <p className="border-t border-border px-4 py-2.5 text-sm text-muted-foreground">
-              Only the coloured columns are measured. Everything between them is an estimate, and it fades where borewells are far apart. Click any layer to see where it comes from.
-            </p>
-          </>
-        )}
-      </Panel>
 
       <Dialog open={naming !== null} onOpenChange={(o) => !o && setNaming(null)}>
         <DialogContent>
@@ -357,5 +339,5 @@ export function SectionPage() {
 }
 
 function Legend({ swatch, children }: { swatch: React.ReactNode; children: React.ReactNode }) {
-  return <span className="inline-flex items-center gap-1.5"><svg width="26" height="14" aria-hidden="true">{swatch}</svg>{children}</span>;
+  return <span className="inline-flex items-center gap-2"><svg width="26" height="14" aria-hidden="true">{swatch}</svg>{children}</span>;
 }

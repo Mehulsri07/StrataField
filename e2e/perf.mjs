@@ -80,9 +80,9 @@ try {
   await timed("Map shows pins and water colours", 8500, `
     location.hash = '#/map';
     // Wait for the Map screen itself (not Home's map, which is still showing for a moment).
-    await __t.until(() => /^Map/.test(document.querySelector('main h1')?.innerText ?? ''), 30000);
-    await __t.until(() => document.querySelectorAll('.strata-cluster, .leaflet-overlay-pane path.leaflet-interactive').length > 0 && document.querySelector('main .leaflet-image-layer'), 30000);
-    return document.querySelectorAll('.strata-cluster').length + ' groups';`);
+    await __t.until(() => /on the map/.test(document.querySelector('main h1')?.innerText ?? ''), 30000);
+    await __t.until(() => document.querySelectorAll('main .strata-level, main .strata-level-old').length > 0 && document.querySelector('main .leaflet-image-layer'), 30000);
+    return document.querySelectorAll('.strata-count').length + ' groups';`);
   await timed("Cross-section draws an example line", 4000, `
     location.hash = '#/section';
     (await __t.until(() => __t.btn('North to south'), 30000)).click();
