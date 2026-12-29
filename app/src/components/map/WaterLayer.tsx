@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useMap } from "react-leaflet";
 import L from "leaflet";
 import type { WaterPoint } from "@strata/core";
-import { WaterIndex, waterColour } from "@strata/core";
+import { waterColour, waterGrid } from "@strata/core";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useWaterYears } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
@@ -31,17 +31,10 @@ export function WaterLayer({ points, opacity = 0.75 }: { points: WaterPoint[]; o
     grid.height = rows;
     const g = grid.getContext("2d")!;
     const img = g.createImageData(cols, rows);
-    const index = new WaterIndex(points); // each cell looks only at nearby borewells
-    for (let y = 0; y < rows; y++) {
-      const lat = north - ((y + 0.5) / rows) * (north - south);
-      for (let x = 0; x < cols; x++) {
-        const lon = west + ((x + 0.5) / cols) * (east - west);
-        const e = index.estimate(lat, lon);
-        if (!e || e.strength <= 0) continue;
-        const [r, gr, b] = waterColour(e.value);
-        const i = (y * cols + x) * 4;
-        img.data[i] = r; img.data[i + 1] = gr; img.data[i + 2] = b; img.data[i + 3] = Math.round(255 * e.strength);
-      }
+    const { value, strength } = waterGrid(points, { north, south, west, east }, cols, rows);
+    for (let i = 0; i < strength.length; i++) {
+      if (strength[i] <= 0) continue;
+      img.data.set([...waterColour(value[i]), Math.round(255 * strength[i])], i * 4);
     }
     g.putImageData(img, 0, 0);
 

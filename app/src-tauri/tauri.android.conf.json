@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "resources/Getting started.html": null,
+      "resources/StrataField User Manual.pdf": null
+    }
+  }
+}

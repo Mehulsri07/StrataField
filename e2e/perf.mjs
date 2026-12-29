@@ -65,6 +65,11 @@ try {
     location.hash = '#/borewells';
     await __t.until(() => document.querySelectorAll('main tbody tr').length > 0 && /Showing \\d+ of ${COUNT}/.test(__t.text()), 30000);
     return document.querySelectorAll('main tbody tr').length + ' rows drawn';`);
+  await timed("More rows come on scrolling down", 1500, `
+    const rows = () => document.querySelectorAll('main tbody tr').length, before = rows();
+    document.querySelector('main').scrollTo(0, 1e7);
+    await __t.until(() => rows() > before, 30000);
+    return before + ', then ' + rows() + ' rows';`);
   await timed("Search narrows the list", 1500, `
     __t.type(document.querySelector('input[type="search"]'), 'PERF-04321');
     await __t.until(() => document.querySelectorAll('main tbody tr').length === 1, 30000);

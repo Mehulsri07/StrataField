@@ -27,8 +27,8 @@ import { isPhone } from "@/lib/platform";
 const SORT_KEYS = ["ownerName", "date", "totalDepth", "waterLevel"] as const;
 type SortKey = (typeof SORT_KEYS)[number];
 const ALL = "all";
-/** Rows shown at first, and added by "Show more": thousands of rows at once make the screen slow. */
-const PAGE = 200;
+/** Rows shown at first, and added on nearing the end: hundreds of drawings at once make the screen slow. */
+const PAGE = 50;
 /** The window width from which the chosen borewell is shown beside the list (Tailwind's xl). */
 const BESIDE = "(min-width: 1280px)";
 
@@ -114,8 +114,16 @@ export function Borewells() {
 
   const searchProps = { ref: searchRef, value: query, onChange: (e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value), placeholder: text.pages.borewells.search };
   const search = <BandSearch label="Search borewells" {...searchProps} />;
+  const moreRef = useRef<HTMLButtonElement>(null);
+  // More rows come by themselves on scrolling near the end; the button is for the keyboard.
+  useEffect(() => {
+    if (!moreRef.current) return;
+    const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) setPage({ key: listKey, rows: shownCount + PAGE }); }, { root: document.querySelector("main"), rootMargin: "1200px" });
+    o.observe(moreRef.current);
+    return () => o.disconnect();
+  }, [listKey, shownCount, sorted.length]);
   const showMore = shown.length < sorted.length && (
-    <Button variant="outline" onClick={() => setPage({ key: listKey, rows: shownCount + PAGE })}>
+    <Button ref={moreRef} variant="outline" onClick={() => setPage({ key: listKey, rows: shownCount + PAGE })}>
       Show {Math.min(PAGE, sorted.length - shown.length)} more
     </Button>
   );
@@ -124,7 +132,7 @@ export function Borewells() {
   const all = total.data?.length;
   const count = all == null ? text.pages.borewells.title : filtered ? `${sorted.length} of ${text.status.borewells(all)}` : text.status.borewells(all);
   const chosen = sorted.find((i) => i.borewell.id === chosenId) ?? sorted[0];
-  const deepest = Math.max(100, ...shown.map((i) => i.borewell.totalDepth ?? 0));
+  const deepest = Math.max(100, ...sorted.map((i) => i.borewell.totalDepth ?? 0));
 
   if (isPhone) {
     return (

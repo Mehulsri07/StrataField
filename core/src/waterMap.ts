@@ -25,6 +25,11 @@ export interface WaterEstimate {
 /** Full strength within `fullKm` of a borewell, nothing beyond `goneKm`. */
 export const FADE = { fullKm: 0.3, goneKm: 0.5 };
 
+/** This close to a borewell, its own level is the answer. */
+const AT_KM = 0.02;
+
+const strengthAt = (nearestKm: number) => Math.max(0, Math.min(1, 1 - (nearestKm - FADE.fullKm) / (FADE.goneKm - FADE.fullKm)));
+
 /** Distance in km (flat-earth approximation, accurate to well under 1% across a city). */
 export function kmBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const kx = 111.32 * Math.cos(((lat1 + lat2) / 2) * (Math.PI / 180));
@@ -37,13 +42,12 @@ export function estimateWater(latitude: number, longitude: number, points: Water
   for (const p of points) {
     const d = kmBetween(latitude, longitude, p.latitude, p.longitude);
     nearestKm = Math.min(nearestKm, d);
-    if (d < 0.02) return { value: p.waterLevel, nearestKm: d, strength: 1 };
+    if (d < AT_KM) return { value: p.waterLevel, nearestKm: d, strength: 1 };
     const w = 1 / d ** power;
     num += w * p.waterLevel;
     den += w;
   }
-  const strength = Math.max(0, Math.min(1, 1 - (nearestKm - FADE.fullKm) / (FADE.goneKm - FADE.fullKm)));
-  return { value: num / den, nearestKm, strength };
+  return { value: num / den, nearestKm, strength: strengthAt(nearestKm) };
 }
 
 /**
@@ -53,42 +57,34 @@ export function estimateWater(latitude: number, longitude: number, points: Water
 export const NEIGHBOURHOOD_KM = 1;
 
 /**
- * Water points grouped by area, so the whole map can be estimated quickly even with thousands of
- * borewells: each estimate looks only at borewells within `NEIGHBOURHOOD_KM`.
+ * The estimates for a whole map, as `rows` x `cols` squares from the north-west corner. The same as
+ * `estimateWater` with the borewells within `NEIGHBOURHOOD_KM` of each square's middle, but worked
+ * out from each borewell to the squares around it, so the empty parts of the map cost nothing.
  */
-export class WaterIndex {
-  private readonly cells = new Map<string, WaterPoint[]>();
-  private readonly cellDegLat: number;
-  private readonly cellDegLon: number;
-  /** Cells are half the neighbourhood wide, so two cells either way cover it. */
-  private static readonly REACH = 2;
-  constructor(points: WaterPoint[], private readonly radiusKm = NEIGHBOURHOOD_KM) {
-    const lat0 = points.length ? points.reduce((s, p) => s + p.latitude, 0) / points.length : 0;
-    this.cellDegLat = radiusKm / WaterIndex.REACH / 110.57;
-    this.cellDegLon = radiusKm / WaterIndex.REACH / (111.32 * Math.cos((lat0 * Math.PI) / 180));
-    for (const p of points) {
-      const key = this.key(Math.floor(p.latitude / this.cellDegLat), Math.floor(p.longitude / this.cellDegLon));
-      const list = this.cells.get(key);
-      if (list) list.push(p); else this.cells.set(key, [p]);
+export function waterGrid(points: WaterPoint[], area: { north: number; south: number; west: number; east: number }, cols: number, rows: number) {
+  const n = cols * rows, dLat = (area.north - area.south) / rows, dLon = (area.east - area.west) / cols;
+  const value = new Float64Array(n), weight = new Float64Array(n), nearestKm = new Float64Array(n).fill(Infinity), exact = new Uint8Array(n);
+  for (const p of points) {
+    const y0 = (area.north - p.latitude) / dLat - 0.5, x0 = (p.longitude - area.west) / dLon - 0.5;
+    // One square more each way than needed; the distance decides.
+    const ry = NEIGHBOURHOOD_KM / 110.57 / dLat + 1, rx = NEIGHBOURHOOD_KM / (111.32 * Math.cos((p.latitude * Math.PI) / 180)) / dLon + 1;
+    for (let y = Math.max(0, Math.ceil(y0 - ry)); y <= Math.min(rows - 1, y0 + ry); y++) {
+      const lat = area.north - (y + 0.5) * dLat;
+      for (let x = Math.max(0, Math.ceil(x0 - rx)); x <= Math.min(cols - 1, x0 + rx); x++) {
+        const i = y * cols + x;
+        const d = kmBetween(lat, area.west + (x + 0.5) * dLon, p.latitude, p.longitude);
+        if (exact[i] || d > NEIGHBOURHOOD_KM) continue;
+        if (d < AT_KM) { exact[i] = 1; value[i] = p.waterLevel; weight[i] = 1; nearestKm[i] = d; continue; }
+        const w = 1 / d ** 2;
+        value[i] += w * p.waterLevel;
+        weight[i] += w;
+        if (d < nearestKm[i]) nearestKm[i] = d;
+      }
     }
   }
-  private key(i: number, j: number) { return `${i}:${j}`; }
-
-  /** Borewells within `radiusKm` of the place. */
-  nearby(latitude: number, longitude: number): WaterPoint[] {
-    const i = Math.floor(latitude / this.cellDegLat), j = Math.floor(longitude / this.cellDegLon), r = WaterIndex.REACH;
-    const out: WaterPoint[] = [];
-    for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
-      const c = this.cells.get(this.key(i + di, j + dj));
-      if (c) for (const p of c) if (kmBetween(latitude, longitude, p.latitude, p.longitude) <= this.radiusKm) out.push(p);
-    }
-    return out;
-  }
-
-  /** The estimate from nearby borewells; null where none is within `radiusKm`. */
-  estimate(latitude: number, longitude: number): WaterEstimate | null {
-    return estimateWater(latitude, longitude, this.nearby(latitude, longitude));
-  }
+  const strength = nearestKm.map(strengthAt); // 0 where no borewell is near
+  for (let i = 0; i < n; i++) if (weight[i] > 0) value[i] /= weight[i];
+  return { value, strength };
 }
 
 /** Colour stops for depth to water: pale aqua (shallow) to deep indigo (deep). */

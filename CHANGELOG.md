@@ -5,6 +5,11 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 
 ## [Unreleased]
 
+### Changed
+- **The Map and the Borewells list open faster**, most of all on an older computer or a phone.
+  Scrolling down the Borewells list brings the next borewells by itself.
+- **The phone app is a smaller download.** It no longer carries the computer's user manual.
+
 ## [1.1.0] - 2026-12-29
 
 ### New
