@@ -287,7 +287,19 @@ function WaterTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
   return (
     <div className="grid items-start gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1fr)_320px]">
       <Panel title="Water readings">
-        {r.waterReadings.length === 0 ? <EmptyNote>No water readings yet.</EmptyNote> : (
+        {r.waterReadings.length === 0 ? <EmptyNote>No water readings yet.</EmptyNote> : isPhone ? (
+          <ul className="-mt-3">
+            {r.waterReadings.map((w) => (
+              <li key={w.id} className="flex items-center gap-3 border-b border-border py-3 last:border-0">
+                <span className="min-w-0 flex-1 text-[17px] font-semibold">{formatDate(w.measuredOn)}<span className="block text-[15px] font-normal text-muted-foreground">{w.remarks || w.source}</span></span>
+                <span className="num text-right">
+                  <span className="text-[28px] leading-none font-extrabold font-stretch-semi-condensed text-water-ink">{w.staticLevel ?? "—"} ft</span>
+                  {w.dynamicLevel != null && <span className="block text-[15px] text-muted-foreground">{w.dynamicLevel} ft while pumping</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
           <Table className="-mt-3 text-base">
             <TableHeader><TableRow><TableHead>Measured on</TableHead><TableHead className="text-right">Water level (ft)</TableHead><TableHead className="text-right">While pumping (ft)</TableHead><TableHead>Notes</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>

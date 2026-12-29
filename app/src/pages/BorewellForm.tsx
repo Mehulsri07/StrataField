@@ -614,7 +614,7 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
             <Button size="lg" variant="outline" className="border-2 border-edge" disabled={saving || hasProblems(borewellIssues)} onClick={save}>Save changes</Button>
           )}
           {step !== "check" ? (
-            <Button size="lg" onClick={() => go(steps[index + 1].id)}>Next: {steps[index + 1].label}</Button>
+            <Button size="lg" onClick={() => go(steps[index + 1].id)}>{isPhone ? "Next" : `Next: ${steps[index + 1].label}`}</Button>
           ) : (
             <Button size="lg" disabled={saving || preparing > 0 || hasProblems(allIssues)} onClick={save}>
               <Check />{preparing > 0 ? text.phone.preparing(preparing) : saving ? "Saving…" : editing ? "Save changes" : "Save borewell"}
