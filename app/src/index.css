@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "./shadcn.css";
 
 /* Archivo in every weight and width, bundled with the app so it works offline. */
 @import "@fontsource-variable/archivo/wdth.css";

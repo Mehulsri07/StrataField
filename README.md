@@ -289,19 +289,19 @@ $env:STRATA_DATA_DIR = "$env:TEMP\strata-dev"; npm run dev
 
 ### Android build
 
-The same app builds for Android 8 and later (see `docs/superpowers/specs/2026-12-21-phone-app-design.md`).
+The same app builds for 64-bit phones with Android 8 or later (see `docs/superpowers/specs/2026-12-21-phone-app-design.md`).
 It needs Android Studio's SDK and NDK, and these user environment variables: `ANDROID_HOME`
 (`%LOCALAPPDATA%\Android\Sdk`), `NDK_HOME` (`%ANDROID_HOME%\ndk\<version>`) and `JAVA_HOME`
-(Android Studio's `jbr` folder). Once, add the Rust targets:
+(Android Studio's `jbr` folder). Once, add the Rust targets (the phone, and the emulator):
 
 ```bash
-rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+rustup target add aarch64-linux-android x86_64-linux-android
 ```
 
 | Command | What it does |
 |---|---|
 | `npm run android:dev -w app` | Runs the app on a connected phone or a running emulator, with live reload. |
-| `npm run android:build -w app` | Builds the APK into `app/src-tauri/gen/android/app/build/outputs/apk/`. Add `-- --debug --target x86_64` for an emulator build. |
+| `npm run android:build -w app` | Add `-- --target aarch64` for a phone: builds the APK into `app/src-tauri/gen/android/app/build/outputs/apk/`. Add `-- --debug --target x86_64` for an emulator build. |
 
 On the phone, the updater and restart plugins are left out (`#[cfg(desktop)]`, and the desktop-only
 `capabilities/default.json`; see [Phone updates](#phone-updates) for its own way); the phone's permissions are in `capabilities/mobile.json`.
@@ -327,11 +327,12 @@ On the phone, the updater and restart plugins are left out (`#[cfg(desktop)]`, a
   proposes library updates weekly.
 - **CI** (`.github/workflows/ci.yml`): every pull request gets typecheck, lint, unit tests and a
   frontend build on Linux, Rust format, lint and tests on Windows, and the end-to-end and
-  performance tests on Windows. Changes that touch packaging or start-up also build the optimised
+  performance tests on Windows. Changes that touch packaging or start-up also build the
   installer and run a **clean-machine test** (`.github/scripts/installer-test.ps1`), which installs
   the app on a fresh Windows runner, starts it twice, installs over the top and uninstalls, checking
   that data survives; and an **automatic-update test**, which updates an installed older build to a
-  newer one. Changes to the native code also build the phone app. Documentation-only changes skip CI.
+  newer one. Changes to the native code also build the phone app. These builds skip the slowest
+  optimising, which only a release gets. Documentation-only changes skip CI.
 - **Releases** (`.github/workflows/release.yml`): pushing a tag such as `v1.0.7` checks that it
   matches the version in `app/src-tauri/tauri.conf.json`, then builds, signs and tests the
   installer and the phone app. It attaches the installer, its update signature (`.sig`), the phone
