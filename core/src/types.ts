@@ -42,6 +42,8 @@ export type PipeSubtype = 'PLAIN' | 'RIBBED_SCREEN' | 'SLOTTED' | 'MS_SLOTTED';
 
 export type LocationSource = 'gps' | 'photo' | 'map' | 'typed' | 'address' | 'imported' | 'unknown';
 export type ElevationSource = 'survey' | 'gps' | 'dem' | 'typed' | 'unknown';
+/** What the tubewell is for. A rainwater harvesting tubewell takes water in, so it has no pump. */
+export type TubewellType = 'pump' | 'rainwater';
 export type RecordQuality = 'good' | 'fair' | 'poor' | 'unknown';
 
 export interface Borewell {
@@ -86,6 +88,7 @@ export interface Borewell {
   pumpPhase: string;         // "Single phase" or "Three phase"; '' when not recorded
   columnPipeDia: number | null; // the pipe the pump hangs on, millimetres
   columnPipeMaterial: string;   // "PVC" or "MS" (mild steel); '' when not recorded
+  tubewellType: TubewellType;
 }
 
 /** What screens send to create or update a borewell. A new project name creates the project. */

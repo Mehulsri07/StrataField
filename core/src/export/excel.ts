@@ -4,6 +4,7 @@
  */
 import * as xlsx from 'xlsx';
 import type { BorewellRecord } from '../types';
+import { TUBEWELL_TYPES } from '../pump';
 
 const LOCATION: Record<string, string> = {
   gps: 'GPS', photo: "Photo's GPS", map: 'Picked on map', typed: 'Typed in', address: 'Approximate (address)', imported: 'From Excel', unknown: '',
@@ -22,6 +23,7 @@ export function exportRows(records: BorewellRecord[]) {
     Latitude: b.latitude,
     Longitude: b.longitude,
     'Location from': LOCATION[b.locationSource] ?? '',
+    'Tubewell type': TUBEWELL_TYPES[b.tubewellType],
     'Tubewell lowering date': b.date,
     'Total depth (ft)': b.totalDepth,
     'Water level (ft)': b.waterLevel,

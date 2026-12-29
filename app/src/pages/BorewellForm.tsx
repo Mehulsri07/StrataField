@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import type { Borewell, BorewellInput, DrillingMethod, FieldPhoto, FieldRecord, LocationSource, Material, PipeSegment, StrataLayer } from "@strata/core";
+import type { Borewell, BorewellInput, DrillingMethod, FieldPhoto, FieldRecord, LocationSource, Material, PipeSegment, StrataLayer, TubewellType } from "@strata/core";
 import { checkBorewell, hasProblems, type Issue } from "@strata/core";
 import { toast } from "sonner";
 import { Camera, Check, ImagePlus, LocateFixed, MapPin, Paperclip, Search, Trash2, TriangleAlert, X } from "lucide-react";
@@ -22,7 +22,7 @@ import { isPhone } from "@/lib/platform";
 import { useBorewells, useDataVersion, useLoad } from "@/lib/data";
 import { columnPipeText, formatDate, pumpText, zoneName, zoneWarning } from "@/lib/format";
 import { PickOrAdd } from "@/components/app/PickOrAdd";
-import { numberText, parseCoordinatePair, parseNumber, PUMP_MAKES, splitPump } from "@strata/core";
+import { numberText, parseCoordinatePair, parseNumber, PUMP_MAKES, splitPump, TUBEWELL_TYPES } from "@strata/core";
 import { text } from "@/text";
 import { cn } from "cn";
 
@@ -35,6 +35,7 @@ interface FormState {
   ownerPhone: string;
   project: string;
   date: string;
+  tubewellType: TubewellType;
   houseNo: string;
   address: string;
   area: string;
@@ -64,6 +65,9 @@ const PUMP_TYPES = [
   "Borewell submersible, 3 inch (80 mm)", "Borewell submersible, 4 inch (100 mm)", "Borewell submersible, 6 inch (150 mm)",
   "Openwell submersible", "Monobloc", "Self-priming monobloc", "Jet pump", "Hand pump",
 ];
+const TUBEWELL_ITEMS = Object.entries(TUBEWELL_TYPES).map(([value, label]) => ({ value, label }));
+/** The boxes a rainwater harvesting tubewell does not have, emptied. */
+const NO_PUMP = { dynamicWaterLevel: "", pumpType: "", pumpMake: "", pumpModel: "", pumpHp: "", pumpLowering: "", pumpPhase: "", columnPipeDia: "", columnPipeMaterial: "" };
 const PUMP_PHASES = ["Single phase", "Three phase"].map((v) => ({ value: v, label: v }));
 const PIPE_MATERIALS = [{ value: "PVC", label: "PVC" }, { value: "MS", label: "MS (mild steel)" }];
 const PUMP_HP = ["0.5", "0.75", "1", "1.5", "2", "3", "4", "5", "6", "7.5", "10", "12.5", "15", "17.5", "20", "25"];
@@ -83,11 +87,11 @@ const LAST_ZONE_KEY = "strata-last-zone";
 const today = () => new Date().toISOString().slice(0, 10);
 
 const emptyForm = (): FormState => ({
-  borewellId: "", ownerName: "", ownerPhone: "", project: safeGet(LAST_ZONE_KEY) ?? "", date: today(),
+  borewellId: "", ownerName: "", ownerPhone: "", project: safeGet(LAST_ZONE_KEY) ?? "", date: today(), tubewellType: "pump",
   houseNo: "", address: "", area: "", city: text.app.city,
   latitude: "", longitude: "", locationSource: "unknown",
-  totalDepth: "", waterLevel: "", dynamicWaterLevel: "", boreDia: "", pipeDia: "", drillingMethod: "", remarks: "",
-  pumpType: "", pumpMake: "", pumpModel: "", pumpHp: "", pumpLowering: "", pumpPhase: "", columnPipeDia: "", columnPipeMaterial: "",
+  totalDepth: "", waterLevel: "", boreDia: "", pipeDia: "", drillingMethod: "", remarks: "",
+  ...NO_PUMP,
 });
 
 const newField = (): FieldPart | undefined =>
@@ -154,7 +158,7 @@ function toInput(f: FormState): BorewellInput {
   const n = (s: string) => parseNumber(s) ?? null;
   const lat = n(f.latitude), lon = n(f.longitude);
   return {
-    borewellId: f.borewellId.trim(), ownerName: f.ownerName.trim(), ownerPhone: f.ownerPhone.trim(), project: f.project.trim(), date: f.date,
+    borewellId: f.borewellId.trim(), ownerName: f.ownerName.trim(), ownerPhone: f.ownerPhone.trim(), project: f.project.trim(), date: f.date, tubewellType: f.tubewellType,
     houseNo: f.houseNo, address: f.address, area: f.area, city: f.city,
     latitude: lat, longitude: lon,
     locationSource: lat != null && lon != null ? (f.locationSource === "unknown" ? "typed" : f.locationSource) : "unknown",
@@ -169,7 +173,7 @@ function fromBorewell(b: Borewell): FormState {
   // A record from before the company had its own box has it written inside the model.
   const pump = b.pumpMake ? { make: b.pumpMake, model: b.pumpModel } : splitPump(b.pumpModel);
   return {
-    borewellId: b.borewellId, ownerName: b.ownerName, ownerPhone: b.ownerPhone, project: b.project, date: b.date,
+    borewellId: b.borewellId, ownerName: b.ownerName, ownerPhone: b.ownerPhone, project: b.project, date: b.date, tubewellType: b.tubewellType,
     houseNo: b.houseNo, address: b.address, area: b.area, city: b.city,
     latitude: numberText(b.latitude), longitude: numberText(b.longitude), locationSource: b.locationSource,
     totalDepth: numberText(b.totalDepth), waterLevel: numberText(b.waterLevel), dynamicWaterLevel: numberText(b.dynamicWaterLevel),
@@ -305,7 +309,9 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
 
   // Until the user types their own, the ID field shows the next free BW-<year>-NNN.
   const suggestedId = editing ? "" : suggestId([...(all.data ?? []).map((i) => i.borewell), ...(recorded.data ?? []).map((r) => r.borewell)].map((b) => b.borewellId));
-  const f = { ...draft.form, borewellId: draft.form.borewellId || suggestedId };
+  // Pump details typed before choosing rainwater harvesting stay in the draft, in case the choice was a slip.
+  const rainwater = draft.form.tubewellType === "rainwater";
+  const f = { ...draft.form, ...(rainwater && NO_PUMP), borewellId: draft.form.borewellId || suggestedId };
   const set = (patch: Partial<FormState>) => setDraft({ ...draft, form: { ...draft.form, ...patch } });
   const input = toInput(f);
   const layers = toLayers(draft.layers, mats);
@@ -326,8 +332,8 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
   const { layerIssues, pipeIssues } = editing ? { layerIssues: [], pipeIssues: [] } : rowIssues(draft.layers, draft.pipes, mats, input.totalDepth);
   const allIssues = [...borewellIssues, ...layerIssues, ...pipeIssues];
   const fieldMsg = (field: string) => (visited.has(step) ? borewellIssues.find((i) => i.field === field) : undefined);
-  const err = (field: string) => { const i = fieldMsg(field); return i?.severity === "problem" ? i.message : undefined; };
-  const warn = (field: string) => { const i = fieldMsg(field); return i?.severity === "warning" ? i.message : undefined; };
+  const err = (field: string) => { const i = fieldMsg(field); return i?.severity === "problem" || i?.red ? i.message : undefined; };
+  const warn = (field: string) => { const i = fieldMsg(field); return i?.severity === "warning" && !i.red ? i.message : undefined; };
 
   const go = (s: StepId) => {
     setVisited(new Set([...visited, step, s]));
@@ -495,6 +501,12 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
             <Field id="f-date" label="Tubewell lowering date">
               <Input id="f-date" type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} />
             </Field>
+            <Field id="f-tubewell-type" label="Tubewell type" hint={rainwater ? "Rainwater harvesting has no pump, so the pump boxes are left out." : undefined}>
+              <Select value={f.tubewellType} onValueChange={(v) => set({ tubewellType: v ?? "pump" })} items={TUBEWELL_ITEMS}>
+                <SelectTrigger id="f-tubewell-type" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{TUBEWELL_ITEMS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </Field>
           </div>
         </Panel>
       )}
@@ -517,7 +529,7 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
           <div className="grid gap-4 sm:grid-cols-3">
             <NumberField id="f-depth" label="Total depth (ft)" value={f.totalDepth} onChange={(v) => set({ totalDepth: v })} error={err("totalDepth")} />
             <NumberField id="f-water" label="Water level (ft)" hint="Depth to water, measured from the ground." value={f.waterLevel} onChange={(v) => set({ waterLevel: v })} error={err("waterLevel")} />
-            <NumberField id="f-pumping" label="Water level while pumping (ft)" hint="Optional" value={f.dynamicWaterLevel} onChange={(v) => set({ dynamicWaterLevel: v })} error={err("dynamicWaterLevel")} />
+            {!rainwater && <NumberField id="f-pumping" label="Water level while pumping (ft)" hint="Optional" value={f.dynamicWaterLevel} onChange={(v) => set({ dynamicWaterLevel: v })} error={err("dynamicWaterLevel")} />}
             <NumberField id="f-hole" label="Hole size (inch)" value={f.boreDia} onChange={(v) => set({ boreDia: v })} error={err("boreDia")} />
             <NumberField id="f-pipe" label="Pipe size (inch)" value={f.pipeDia} onChange={(v) => set({ pipeDia: v })} error={err("pipeDia")} warning={warn("pipeDia")} />
             <Field id="f-method" label="Drilling method">
@@ -531,7 +543,7 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
             </Field>
           </div>
         </Panel>
-        <Panel title="Pump">
+        {!rainwater && <Panel title="Pump">
           <div className="grid gap-4 sm:grid-cols-3">
             <Field id="f-pump-type" label="Pump type">
               <PickOrAdd id="f-pump-type" value={f.pumpType} options={[...PUMP_TYPES, ...used((b) => b.pumpType)]} addLabel="Add a new type…" onChange={(v) => set({ pumpType: v })} />
@@ -561,7 +573,7 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
               </Select>
             </Field>
           </div>
-        </Panel>
+        </Panel>}
       </div>
       )}
 
@@ -901,7 +913,7 @@ function CheckStep({ form: f, input, accuracyM, layers, pipes, draft, editing, i
         <div className="rounded-md border border-ok/30 bg-ok-soft px-4 py-3 text-sm text-ok"><b>Ready to save.</b>{warnings.length > 0 && " Have a look at the notes below first."}</div>
       )}
       {warnings.length > 0 && (
-        <ul className="grid gap-1.5">{warnings.map((i) => <li key={i.message} className="flex items-center gap-2 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn"><TriangleAlert className="size-4" /><button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => onEdit?.(stepOf(i))}>{i.message}</button></li>)}</ul>
+        <ul className="grid gap-1.5">{warnings.map((i) => <li key={i.message} className={cn("flex items-center gap-2 rounded-md px-3 py-2 text-sm", i.red ? "bg-danger-soft text-destructive" : "bg-warn-soft text-warn")}><TriangleAlert className="size-4" /><button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => onEdit?.(stepOf(i))}>{i.message}</button></li>)}</ul>
       )}
       <div className="grid gap-x-10 gap-y-7 md:grid-cols-2">
         {section("Basics", "basics", <>
@@ -909,6 +921,7 @@ function CheckStep({ form: f, input, accuracyM, layers, pipes, draft, editing, i
           {row("Owner", f.ownerName)}
           {row("Owner's phone", f.ownerPhone && <span className="num">{f.ownerPhone}</span>)}
           {row("Zone", zoneName(f.project))}
+          {row("Tubewell type", TUBEWELL_TYPES[f.tubewellType])}
           {row("Tubewell lowering date", f.date && formatDate(f.date))}
         </>)}
         {section("Location", "location", <>
@@ -922,9 +935,11 @@ function CheckStep({ form: f, input, accuracyM, layers, pipes, draft, editing, i
           {row("Water level", ft(input.waterLevel))}
           {row("Hole / pipe size", (input.boreDia != null || input.pipeDia != null) && <span className="num">{input.boreDia ?? "—"}" / {input.pipeDia ?? "—"}"</span>)}
           {row("Drilling method", METHODS.find((m) => m.value === f.drillingMethod)?.label)}
-          {row("Pump", pumpText(input))}
-          {row("Column pipe", columnPipeText(input))}
-          {row("Pump lowered to", ft(input.pumpLowering))}
+          {f.tubewellType !== "rainwater" && <>
+            {row("Pump", pumpText(input))}
+            {row("Column pipe", columnPipeText(input))}
+            {row("Pump lowered to", ft(input.pumpLowering))}
+          </>}
           {row("Notes", f.remarks)}
         </>)}
         {!editing && section(isPhone ? "Layers, pipes & photos" : "Layers, pipes, photos & files", "layers", <>

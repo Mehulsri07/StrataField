@@ -58,6 +58,8 @@ pub struct Borewell {
     pub column_pipe_dia: Option<f64>,
     /// "PVC" or "MS" (mild steel). Empty when not recorded.
     pub column_pipe_material: String,
+    /// "pump", or "rainwater" for rainwater harvesting, which has no pump.
+    pub tubewell_type: String,
 }
 
 /// What a screen sends to create or update a borewell. The project is given by name;
@@ -102,6 +104,8 @@ pub struct BorewellInput {
     pub pump_phase: String,
     pub column_pipe_dia: Option<f64>,
     pub column_pipe_material: String,
+    /// Left out by Excel logs and older phone apps: "pump" for a new borewell, unchanged for an existing one.
+    pub tubewell_type: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

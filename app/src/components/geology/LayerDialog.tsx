@@ -227,7 +227,7 @@ function MiniColumn({ strata, selectedId, totalDepth, waterLevel }: {
         {sel && (
           <rect x="7" y={y(sel.startDepth) - 1} width={W + 6} height={y(sel.endDepth) - y(sel.startDepth) + 2} fill="none" stroke="var(--primary)" strokeWidth="2.5" rx="2" />
         )}
-        {waterLevel != null && <path d={`M4 ${y(waterLevel)}H${W + 16}`} stroke="var(--water)" strokeWidth="2" strokeDasharray="4 2" />}
+        {waterLevel != null && <path d={`M4 ${Math.min(y(waterLevel), top + H)}H${W + 16}`} stroke="var(--water)" strokeWidth="2" strokeDasharray="4 2" />}
       </svg>
       <figcaption className="text-center text-[11px] leading-tight text-muted-foreground">{t.whereInBorewell}</figcaption>
     </figure>

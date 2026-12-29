@@ -212,6 +212,11 @@ pub const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE borewells ADD COLUMN owner_phone TEXT NOT NULL DEFAULT '';
     "#,
+    // 7: what the tubewell is for. Everything recorded before this was for a pump.
+    r#"
+    ALTER TABLE borewells ADD COLUMN tubewell_type TEXT NOT NULL DEFAULT 'pump'
+        CHECK (tubewell_type IN ('pump','rainwater'));
+    "#,
 ];
 
 /// The schema version this build understands.

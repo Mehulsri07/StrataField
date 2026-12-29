@@ -5,6 +5,20 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 
 ## [Unreleased]
 
+### New
+- **Rainwater harvesting tubewells.** New borewell has a **Tubewell type**: Pump (as before) or
+  Rainwater harvesting. A rainwater harvesting tubewell has no pump, so its pump boxes are left out.
+
+### Changed
+- **A water level below the pump or the borewell no longer stops you saving.** It is shown in red,
+  so a slip is easy to spot, and the borewell can be saved as it is.
+- **The PDF report says how many pipes, not how many feet.** In its Pipes table, **Quantity** (of
+  10 ft pipes) takes the place of the length: 0 to 330 ft is 33.
+
+### Fixed
+- **A long zone name shows in full on the PDF report.** It was cut short with "…". Now it is
+  printed in smaller letters, and goes on to the next line when it is longer still.
+
 ## [1.0.16] - 2026-12-28
 
 ### New

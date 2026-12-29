@@ -4,7 +4,7 @@
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Borewell, BorewellRecord } from "@strata/core";
-import { kmBetween } from "@strata/core";
+import { fitLines, kmBetween, TUBEWELL_TYPES } from "@strata/core";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import logoUrl from "@/assets/letterhead-logo.jpg";
 import { BorewellProfile } from "@/components/geology/BorewellProfile";
@@ -189,6 +189,10 @@ class Writer {
     if (!first) return [this.fit(s, width, size, useBold)];
     return words.length ? [first, this.fit(words.join(" "), width, size, useBold)] : [first];
   }
+  /** The whole text, never cut short: in smaller letters when it is long, then over more lines. */
+  whole(s: string, width: number, size: number, smallest: number, useBold = false) {
+    return fitLines(safe(s), width, size, smallest, (t, at) => (useBold ? this.bold : this.font).widthOfTextAtSize(t, at));
+  }
   rule(y = this.y) {
     this.page.drawLine({ start: { x: M, y }, end: { x: this.size[0] - M, y }, thickness: 0.6, color: LINE });
   }
@@ -260,8 +264,8 @@ export async function buildReport(records: BorewellRecord[], onProgress?: (n: nu
     w.newPage();
     w.text(w.fit(`${b.borewellId}${b.ownerName ? ` · ${b.ownerName}` : ""}`, A4[0] - 2 * M, 18, true), M, w.y, 18, INK, true);
     w.y -= 16;
-    w.text(w.fit([zoneName(b.project), [b.area, b.city].filter(Boolean).join(", "), b.date && `tubewell lowered ${formatDate(b.date)}`].filter(Boolean).join(" · "), A4[0] - 2 * M), M, w.y, 10, QUIET);
-    w.y -= 14;
+    const under = w.whole([zoneName(b.project), [b.area, b.city].filter(Boolean).join(", "), b.date && `tubewell lowered ${formatDate(b.date)}`].filter(Boolean).join(" · "), A4[0] - 2 * M, 10, 8.5);
+    for (const line of under.lines) { w.text(line, M, w.y, under.size, QUIET); w.y -= 14; }
     w.rule();
     w.y -= 18;
 
@@ -284,6 +288,7 @@ export async function buildReport(records: BorewellRecord[], onProgress?: (n: nu
       ...(b.dynamicWaterLevel != null ? [["Water level while pumping", ft(b.dynamicWaterLevel)] as [string, string]] : []),
       ["Hole size / pipe size", `${inch(b.boreDia)} / ${inch(b.pipeDia)}`],
       ["Drilling method", b.drillingMethod ? METHOD[b.drillingMethod] : "—"],
+      ...(b.tubewellType === "rainwater" ? [["Tubewell type", TUBEWELL_TYPES.rainwater] as [string, string]] : []),
       ["Tubewell lowering date", lowered || "—"],
       ["Zone", zoneName(b.project)],
       ["Pipe pieces (10 ft each)", tubewell > 0 ? `${Math.ceil(tubewell / PIPE_LENGTH_FT)}` : "—"],
@@ -295,16 +300,19 @@ export async function buildReport(records: BorewellRecord[], onProgress?: (n: nu
       ["GPS location", located ? `${b.latitude!.toFixed(5)}, ${b.longitude!.toFixed(5)}${LOCATION[b.locationSource] ? ` (${LOCATION[b.locationSource]})` : ""}` : "Not recorded", true],
     ];
     const LEFT = 250, HALF = LEFT / 2;
-    let col = 0;
+    let col = 0, extra = 0; // `extra`: how much taller the row is than one line of text
+    const endRow = () => { w.y -= 28 + extra; col = 0; extra = 0; };
     for (const [k, v, wide] of facts) {
-      if (wide && col === 1) { w.y -= 28; col = 0; }
+      if (wide && col === 1) endRow();
       const x = M + col * HALF;
       w.text(k, x, w.y, 8, QUIET);
-      const lines = wide ? w.wrap(v, LEFT - 10, 10.5, true) : [w.fit(v, HALF - 10, 10.5, true)];
-      lines.forEach((line, i) => w.text(line, x, w.y - 12 - i * 13, 10.5, INK, true));
-      if (wide || col === 1) { w.y -= 28 + (lines.length - 1) * 13; col = 0; } else col = 1;
+      const { lines, size } = wide ? { lines: w.wrap(v, LEFT - 10, 10.5, true), size: 10.5 } : w.whole(v, HALF - 10, 10.5, 8.5, true);
+      const step = size + 2.5;
+      lines.forEach((line, i) => w.text(line, x, w.y - 12 - i * step, size, INK, true));
+      extra = Math.max(extra, (lines.length - 1) * step);
+      if (wide || col === 1) endRow(); else col = 1;
     }
-    if (col === 1) w.y -= 28;
+    if (col === 1) endRow();
     if (b.remarks) {
       w.text("Notes", M, w.y, 8, QUIET);
       w.text(w.fit(b.remarks, LEFT), M, w.y - 12, 10);
@@ -323,7 +331,8 @@ export async function buildReport(records: BorewellRecord[], onProgress?: (n: nu
     w.y = Math.min(w.y, top - drawH) - 16;
 
     const num = (v: number) => String(Math.round(v * 10) / 10);
-    const pipeRows = r.pipes.map((p) => [num(p.startDepth), num(p.endDepth), num(p.endDepth - p.startDepth), p.pipeType === "slotted" ? "Screen pipe (water enters)" : "Plain pipe", String(p.diameter ?? b.pipeDia ?? "—")]);
+    // How many pipes, not feet: a pipe cut to 5 ft counts as 0.5, so the column adds up to the whole tubewell.
+    const pipeRows = r.pipes.map((p) => [num(p.startDepth), num(p.endDepth), num((p.endDepth - p.startDepth) / PIPE_LENGTH_FT), p.pipeType === "slotted" ? "Screen pipe (water enters)" : "Plain pipe", String(p.diameter ?? b.pipeDia ?? "—")]);
     // With no notes to show and room on the page, the layers and the pipes sit side by side, which
     // usually keeps the whole report on one sheet. Otherwise one follows the other at full width.
     const plain = r.strata.every((l) => !l.remarks && !l.waterBearing);
@@ -336,7 +345,7 @@ export async function buildReport(records: BorewellRecord[], onProgress?: (n: nu
       const afterLayers = w.y;
       w.y = start;
       w.table("Pipes", [
-        { label: "From (ft)", width: 42, right: true }, { label: "To (ft)", width: 38, right: true }, { label: "Length (ft)", width: 52, right: true }, { label: "Type", width: half - 180 }, { label: "Size (inch)", width: 48, right: true },
+        { label: "From (ft)", width: 42, right: true }, { label: "To (ft)", width: 38, right: true }, { label: "Quantity", width: 52, right: true }, { label: "Type", width: half - 180 }, { label: "Size (inch)", width: 48, right: true },
       ], pipeRows.map((row) => row.map((cell) => cell.replace(" (water enters)", ""))), M + half + 20);
       w.y = Math.min(w.y, afterLayers);
     } else {
@@ -346,7 +355,7 @@ export async function buildReport(records: BorewellRecord[], onProgress?: (n: nu
       ], r.strata.map((l) => [num(l.startDepth), num(l.endDepth), num(l.endDepth - l.startDepth), l.material, l.waterBearing ? "Yes" : "", l.remarks]));
       w.table("Pipes", [
         { label: "From (ft)", width: 60, right: true }, { label: "To (ft)", width: 60, right: true },
-        { label: "Length (ft)", width: 80, right: true }, { label: "Type", width: 200 }, { label: "Size (inch)", width: 80, right: true },
+        { label: "Quantity", width: 80, right: true }, { label: "Type", width: 200 }, { label: "Size (inch)", width: 80, right: true },
       ], pipeRows);
     }
 
