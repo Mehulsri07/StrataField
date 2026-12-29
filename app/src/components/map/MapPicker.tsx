@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CircleMarker, Tooltip, useMapEvents } from "react-leaflet";
+import { CircleMarker, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import type { Map as LeafletMap } from "leaflet";
 import { Search } from "lucide-react";
 import { placeFits, type Borewell, type Place, type PlaceHint } from "@strata/core";
@@ -14,9 +14,19 @@ import { text } from "@/text";
 /** `found` is the name of the searched place the point came from; absent when it was clicked on the map. */
 interface Point { latitude: number; longitude: number; found?: string }
 
-function ClickToPlace({ onPick }: { onPick: (p: Point) => void }) {
+export function ClickToPlace({ onPick }: { onPick: (p: Point) => void }) {
   useMapEvents({ click: (e) => onPick({ latitude: e.latlng.lat, longitude: e.latlng.lng }) });
   return null;
+}
+
+/** The chosen spot. With `follow`, the map moves to it when it is somewhere out of view. */
+export function PlacedPin({ point, follow }: { point: Point; follow?: boolean }) {
+  const map = useMap();
+  const { latitude, longitude } = point;
+  useEffect(() => {
+    if (follow && !map.getBounds().contains([latitude, longitude])) map.setView([latitude, longitude], Math.max(map.getZoom(), 15));
+  }, [map, follow, latitude, longitude]);
+  return <CircleMarker center={[latitude, longitude]} radius={9} pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#0d6883", fillOpacity: 1, className: "strata-pin-selected" }} />;
 }
 
 /**
@@ -76,7 +86,7 @@ function PlaceSearch({ initial, tries, onChoose }: { initial: string; tries?: st
   return (
     <div className="absolute left-14 top-2.5 z-10 w-[min(24rem,calc(100%-4.5rem))]">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
           autoFocus
           role="combobox"
@@ -85,7 +95,7 @@ function PlaceSearch({ initial, tries, onChoose }: { initial: string; tries?: st
           aria-controls="place-matches"
           aria-activedescendant={places.length ? `place-${active}` : undefined}
           autoComplete="off"
-          className="bg-background pl-8 shadow-md"
+          className="bg-background pl-10 shadow-md"
           placeholder="Search for a place, colony or road"
           value={query}
           onChange={(e) => { chosen.current = null; setQuery(e.target.value); }}
@@ -103,13 +113,13 @@ function PlaceSearch({ initial, tries, onChoose }: { initial: string; tries?: st
           {places.map((p, i) => (
             <li
               key={i} id={`place-${i}`} role="option" aria-selected={i === active}
-              className={`cursor-pointer px-3 py-1.5 text-sm ${i === active ? "bg-accent" : ""}`}
+              className={`cursor-pointer px-3.5 py-2 text-base ${i === active ? "bg-accent" : ""}`}
               onMouseEnter={() => setActive(i)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(p)}
             >
               <b className="font-medium">{p.name}</b>
-              {p.detail && <span className="block truncate text-xs text-muted-foreground">{p.detail}</span>}
+              {p.detail && <span className="block truncate text-sm text-muted-foreground">{p.detail}</span>}
             </li>
           ))}
         </ul>
@@ -170,13 +180,7 @@ export function MapPicker({ open, initial, search = "", tries, hint, others, hea
                   </CircleMarker>
                 ))}
                 <ClickToPlace onPick={setPoint} />
-                {point && (
-                  <CircleMarker
-                    center={[point.latitude, point.longitude]}
-                    radius={9}
-                    pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#0d6883", fillOpacity: 1, className: "strata-pin-selected" }}
-                  />
-                )}
+                {point && <PlacedPin point={point} />}
               </BaseMap>
               <PlaceSearch
                 initial={search}

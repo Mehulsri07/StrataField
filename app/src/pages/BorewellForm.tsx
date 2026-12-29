@@ -3,18 +3,19 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import type { Borewell, BorewellInput, DrillingMethod, FieldPhoto, FieldRecord, LocationSource, Material, PipeSegment, StrataLayer, TubewellType } from "@strata/core";
 import { checkBorewell, hasProblems, type Issue } from "@strata/core";
 import { toast } from "sonner";
-import { Camera, Check, ImagePlus, LocateFixed, MapPin, Paperclip, Search, Trash2, TriangleAlert, X } from "lucide-react";
+import { Camera, Check, ChevronLeft, ImagePlus, LocateFixed, MapPin, Paperclip, Search, Trash2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Page, PageHeader, Panel } from "@/components/app/Page";
 import { Field } from "@/components/app/Field";
-import { Chip } from "@/components/app/Chip";
 import { locationSourceText } from "@/components/app/BorewellStatus";
-import { BorewellProfile } from "@/components/geology/BorewellProfile";
-import { MapPicker } from "@/components/map/MapPicker";
-import { LayersEditor, newKey, rowIssues, rowsFrom, toLayers, toPipes, type LayerRow, type PipeRow } from "@/components/geology/LayersEditor";
+import { WellPreview } from "@/components/geology/WellPreview";
+import { BaseMap } from "@/components/map/BaseMap";
+import { BorewellPins } from "@/components/map/BorewellPins";
+import { ClickToPlace, MapPicker, PlacedPin } from "@/components/map/MapPicker";
+import { Choice, LayersEditor, newKey, rowIssues, rowsFrom, toLayers, toPipes, type LayerRow, type PipeRow } from "@/components/geology/LayersEditor";
 import { api, files, isPreview } from "@/lib/api";
 import { useConfirm } from "@/components/app/Confirm";
 import { currentPosition, draftPhotos, fieldDraftKey, shrinkPhoto, type Position } from "@/lib/field";
@@ -65,7 +66,10 @@ const PUMP_TYPES = [
   "Borewell submersible, 3 inch (80 mm)", "Borewell submersible, 4 inch (100 mm)", "Borewell submersible, 6 inch (150 mm)",
   "Openwell submersible", "Monobloc", "Self-priming monobloc", "Jet pump", "Hand pump",
 ];
-const TUBEWELL_ITEMS = Object.entries(TUBEWELL_TYPES).map(([value, label]) => ({ value, label }));
+const TUBEWELL_ITEMS = [
+  { value: "pump", label: TUBEWELL_TYPES.pump, hint: "Water is pumped out" },
+  { value: "rainwater", label: TUBEWELL_TYPES.rainwater, hint: "No pump, so its boxes are left out" },
+] as const satisfies { value: TubewellType; label: string; hint: string }[];
 /** The boxes a rainwater harvesting tubewell does not have, emptied. */
 const NO_PUMP = { dynamicWaterLevel: "", pumpType: "", pumpMake: "", pumpModel: "", pumpHp: "", pumpLowering: "", pumpPhase: "", columnPipeDia: "", columnPipeMaterial: "" };
 const PUMP_PHASES = ["Single phase", "Three phase"].map((v) => ({ value: v, label: v }));
@@ -199,6 +203,9 @@ function suggestId(existing: string[]): string {
   const max = existing.reduce((m, id) => Math.max(m, Number(re.exec(id)?.[1] ?? 0)), 0);
   return `BW-${year}-${String(max + 1).padStart(3, "0")}`;
 }
+
+/** Boxes side by side, as many as fit. */
+const GRID = "grid gap-x-5 gap-y-6 grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))]";
 
 // ── Screen ───────────────────────────────────────────────────────────────
 
@@ -428,21 +435,43 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
 
   const preview = { ...input, id: "draft", projectId: null, project: input.project ?? "", createdAt: "", updatedAt: "", deletedAt: null, importBatchId: null, importSource: null, importMethod: "manual", locationAccuracyM: null, groundElevationM: null, elevationSource: null, depthUnit: "ft", recordQuality: "unknown" } as Borewell;
 
+  const drawing = <WellPreview borewell={preview} strata={layers} pipes={pipes} low={borewellIssues.some((i) => i.field === "waterLevel" && i.red)} className="xl:sticky xl:top-4" />;
+
+  const stepTabs = (
+    <ol aria-label="Steps" className={cn("flex flex-wrap", isPhone ? "gap-x-6 border-b border-border" : "mt-7 -mb-8 -ml-1")}>
+      {steps.map((s, i) => {
+        const current = s.id === step;
+        return (
+          <li key={s.id}>
+            <button type="button" aria-current={current ? "step" : undefined} onClick={() => go(s.id)}
+              className={isPhone
+                ? cn("-mb-px flex items-center gap-1.5 border-b-2 pt-1 pb-2.5 text-[13px]", current ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground")
+                : cn("h-13.5 rounded-t-lg px-2.5 text-[15px] font-bold whitespace-nowrap xl:px-4 xl:text-[17px]", current ? "bg-(--page) text-(--page-foreground)" : cn("hover:bg-accent", i < index ? "text-foreground" : "text-muted-foreground"))}
+            >
+              <span className="num">{i + 1}</span>&nbsp; {s.label}
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+
   if (readOnly) {
     return (
       <Page>
         <PageHeader title={text.phone.sentTitle} sub={text.phone.sentSub} />
         <CheckStep form={f} input={input} accuracyM={accuracyM} layers={layers} pipes={pipes} draft={draft} editing={false} issues={[]} />
-        {layers.length + pipes.length > 0 && <BorewellProfile borewell={preview} strata={layers} pipes={pipes} height={420} />}
+        {layers.length + pipes.length > 0 && drawing}
         <PhonePhotos photos={draft.field!.photos} />
       </Page>
     );
   }
 
   return (
-    <Page className="max-w-[1100px]">
+    <Page>
       <PageHeader
-        title={mode === "field" ? text.phone.editTitle : editing ? <>Edit details · <span className="num">{original?.borewellId}</span></> : text.pages.newBorewell.title}
+        back={editing && <Link to={`/borewell/${id}`} className="mb-2.5 flex min-h-8 w-fit items-center gap-1 text-base font-medium hover:underline"><ChevronLeft className="size-4.5" aria-hidden="true" />{original?.ownerName || original?.borewellId}</Link>}
+        title={mode === "field" ? text.phone.editTitle : editing ? "Edit details" : text.pages.newBorewell.title}
         sub={mode === "field" ? text.phone.editSub : isPhone ? text.phone.newSub : editing ? "Change the borewell's details. Layers and pipes have their own screen." : text.pages.newBorewell.sub}
         actions={mode === "field"
           ? <>
@@ -451,65 +480,43 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
           </>
           : editing
           ? <>
-            {restored && <Button variant="ghost" onClick={discardChanges}><X />Discard changes</Button>}
+            {restored && <Button variant="outline" onClick={discardChanges}><X />Discard changes</Button>}
             <Button variant="outline" onClick={() => safeSet(editDraftKey(id), null)} render={<Link to={`/borewell/${id}`} />}>{text.actions.cancel}</Button>
           </>
-          : restored && <Button variant="ghost" onClick={startOver}><X />Start over</Button>}
-      />
+          : restored && <Button variant="outline" onClick={startOver}><X />Start over</Button>}
+      >
+        {!isPhone && stepTabs}
+      </PageHeader>
+      {isPhone && stepTabs}
       {restored && (
-        <p className="text-sm text-muted-foreground">{mode !== "new" ? "Picking up the changes you made earlier. They have not been saved yet." : "Picking up where you left off. Nothing has been saved yet."}</p>
+        <p className="text-base text-muted-foreground">{mode !== "new" ? "Picking up the changes you made earlier. They have not been saved yet." : "Picking up where you left off. Nothing has been saved yet."}</p>
       )}
 
-      <ol className="flex flex-wrap gap-x-6 border-b border-border" aria-label="Steps">
-        {steps.map((s, i) => {
-          const current = s.id === step;
-          return (
-            <li key={s.id}>
-              <button
-                type="button"
-                aria-current={current ? "step" : undefined}
-                onClick={() => go(s.id)}
-                className={cn(
-                  "-mb-px flex items-center gap-1.5 border-b-2 pt-1 pb-2.5 text-[13px]",
-                  current ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground",
-                  !current && "hover:text-foreground",
-                )}
-              >
-                <span className="num">{i + 1}.</span>{s.label}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-
-      {step === "basics" && (
-        <Panel title="Basics">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="f-id" label="Borewell ID" hint="Suggested automatically. You can change it." error={err("borewellId")} warning={warn("borewellId")}>
-              <Input id="f-id" className="num" value={f.borewellId} onChange={(e) => set({ borewellId: e.target.value })} aria-invalid={!!err("borewellId") || undefined} />
-            </Field>
-            <Field id="f-owner" label="Owner's name" warning={warn("ownerName")}>
-              <Input id="f-owner" value={f.ownerName} onChange={(e) => set({ ownerName: e.target.value })} />
-            </Field>
-            <Field id="f-phone" label="Owner's phone" hint="Optional. Search finds the borewell by this number.">
-              <Input id="f-phone" className="num" type="tel" inputMode="tel" value={f.ownerPhone} onChange={(e) => set({ ownerPhone: e.target.value })} placeholder="e.g. 98390 12345" />
-            </Field>
-            <Field id="f-zone" label="Zone" warning={zoneWarning(f.project, (zones.data ?? []).map((z) => z.name))} hint={!editing && f.project && f.project === safeGet(LAST_ZONE_KEY) ? "Same as the last borewell you added. Change it if this one is elsewhere." : "A name for a group of borewells, such as a part of the city. Pick one you used before, or type a new one."}>
-              <Input id="f-zone" list="f-zone-list" value={f.project} onChange={(e) => set({ project: e.target.value })} placeholder="e.g. Zone 3 · Trans-Gomti" />
-              <datalist id="f-zone-list">{(zones.data ?? []).map((z) => <option key={z.id} value={z.name} />)}</datalist>
-            </Field>
-            <Field id="f-date" label="Tubewell lowering date">
-              <Input id="f-date" type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} />
-            </Field>
-            <Field id="f-tubewell-type" label="Tubewell type" hint={rainwater ? "Rainwater harvesting has no pump, so the pump boxes are left out." : undefined}>
-              <Select value={f.tubewellType} onValueChange={(v) => set({ tubewellType: v ?? "pump" })} items={TUBEWELL_ITEMS}>
-                <SelectTrigger id="f-tubewell-type" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>{TUBEWELL_ITEMS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
-              </Select>
-            </Field>
-          </div>
+      <div className={cn("grid items-start gap-11", !isPhone && "xl:grid-cols-[minmax(0,1fr)_340px]")}>
+      <div className="grid min-w-0 gap-11">
+      {step === "basics" && (<>
+        <Panel title="Whose borewell is it?" bodyClassName={GRID}>
+          <Field id="f-owner" label="Owner's name" warning={warn("ownerName")}>
+            <Input id="f-owner" value={f.ownerName} onChange={(e) => set({ ownerName: e.target.value })} />
+          </Field>
+          <Field id="f-phone" label="Owner's phone" hint="Optional. You can search by it later.">
+            <Input id="f-phone" className="num" type="tel" inputMode="tel" value={f.ownerPhone} onChange={(e) => set({ ownerPhone: e.target.value })} placeholder="e.g. 98390 12345" />
+          </Field>
+          <Field id="f-zone" label="Zone" warning={zoneWarning(f.project, (zones.data ?? []).map((z) => z.name))} hint={!editing && f.project && f.project === safeGet(LAST_ZONE_KEY) ? "Same as the last borewell you added." : "A part of the city. Pick one you used before, or type a new one."}>
+            <Input id="f-zone" list="f-zone-list" value={f.project} onChange={(e) => set({ project: e.target.value })} placeholder="e.g. Zone 3 · Trans-Gomti" />
+            <datalist id="f-zone-list">{(zones.data ?? []).map((z) => <option key={z.id} value={z.name} />)}</datalist>
+          </Field>
+          <Field id="f-id" label="Borewell ID" hint={editing ? undefined : "Suggested for you. You can change it."} error={err("borewellId")} warning={warn("borewellId")}>
+            <Input id="f-id" className="num" value={f.borewellId} onChange={(e) => set({ borewellId: e.target.value })} aria-invalid={!!err("borewellId") || undefined} />
+          </Field>
+          <Field id="f-date" label="Tubewell lowering date">
+            <Input id="f-date" type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} />
+          </Field>
         </Panel>
-      )}
+        <Panel title="Tubewell type">
+          <Choice label="Tubewell type" value={f.tubewellType} options={[...TUBEWELL_ITEMS]} onChange={(tubewellType) => set({ tubewellType })} className="gap-3.5 [&>button]:basis-60" />
+        </Panel>
+      </>)}
 
       {step === "location" && (
         <LocationStep
@@ -524,27 +531,21 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
         />
       )}
 
-      {step === "drilling" && (<div className="grid gap-7">
-        <Panel title="Drilling & water">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <NumberField id="f-depth" label="Total depth (ft)" value={f.totalDepth} onChange={(v) => set({ totalDepth: v })} error={err("totalDepth")} />
-            <NumberField id="f-water" label="Water level (ft)" hint="Depth to water, measured from the ground." value={f.waterLevel} onChange={(v) => set({ waterLevel: v })} error={err("waterLevel")} />
-            {!rainwater && <NumberField id="f-pumping" label="Water level while pumping (ft)" hint="Optional" value={f.dynamicWaterLevel} onChange={(v) => set({ dynamicWaterLevel: v })} error={err("dynamicWaterLevel")} />}
-            <NumberField id="f-hole" label="Hole size (inch)" value={f.boreDia} onChange={(v) => set({ boreDia: v })} error={err("boreDia")} />
-            <NumberField id="f-pipe" label="Pipe size (inch)" value={f.pipeDia} onChange={(v) => set({ pipeDia: v })} error={err("pipeDia")} warning={warn("pipeDia")} />
+      {step === "drilling" && (<>
+        <Panel title="Depth and water" bodyClassName={GRID}>
+            <NumberField id="f-depth" label="Total depth" unit="ft" value={f.totalDepth} onChange={(v) => set({ totalDepth: v })} error={err("totalDepth")} />
+            <NumberField id="f-water" label="Water level" unit="ft" hint="From the ground down to the water." value={f.waterLevel} onChange={(v) => set({ waterLevel: v })} error={err("waterLevel")} />
+            {!rainwater && <NumberField id="f-pumping" label="Water level while pumping" unit="ft" hint="Optional" value={f.dynamicWaterLevel} onChange={(v) => set({ dynamicWaterLevel: v })} error={err("dynamicWaterLevel")} />}
+            <NumberField id="f-hole" label="Hole size" unit="inch" value={f.boreDia} onChange={(v) => set({ boreDia: v })} error={err("boreDia")} />
+            <NumberField id="f-pipe" label="Pipe size" unit="inch" value={f.pipeDia} onChange={(v) => set({ pipeDia: v })} error={err("pipeDia")} warning={warn("pipeDia")} />
             <Field id="f-method" label="Drilling method">
               <Select value={f.drillingMethod || null} onValueChange={(v) => set({ drillingMethod: (v ?? "") as DrillingMethod | "" })} items={METHODS}>
                 <SelectTrigger id="f-method" className="w-full"><SelectValue placeholder="Choose…" /></SelectTrigger>
                 <SelectContent>{METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <Field id="f-notes" label="Notes" className="sm:col-span-3">
-              <Textarea id="f-notes" value={f.remarks} onChange={(e) => set({ remarks: e.target.value })} placeholder="Anything the driller noticed" />
-            </Field>
-          </div>
         </Panel>
-        {!rainwater && <Panel title="Pump">
-          <div className="grid gap-4 sm:grid-cols-3">
+        {!rainwater && <Panel title="Pump" bodyClassName={GRID}>
             <Field id="f-pump-type" label="Pump type">
               <PickOrAdd id="f-pump-type" value={f.pumpType} options={[...PUMP_TYPES, ...used((b) => b.pumpType)]} addLabel="Add a new type…" onChange={(v) => set({ pumpType: v })} />
             </Field>
@@ -554,7 +555,7 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
             <Field id="f-pump-model" label="Pump model" hint={f.pumpMake ? `Models you have used from ${f.pumpMake}, or add a new one.` : "Choose the company first to see its models."}>
               <PickOrAdd key={f.pumpMake} id="f-pump-model" value={f.pumpModel} options={used((b) => (b.pumpMake === f.pumpMake ? b.pumpModel : ""))} addLabel="Add a new model…" onChange={(v) => set({ pumpModel: v })} />
             </Field>
-            <Field id="f-pump-hp" label="Power (HP)" error={err("pumpHp")}>
+            <Field id="f-pump-hp" label="Power, in HP" error={err("pumpHp")}>
               <Input id="f-pump-hp" className="num" inputMode="decimal" list="f-pump-hps" value={f.pumpHp} onChange={(e) => set({ pumpHp: e.target.value })} aria-invalid={!!err("pumpHp") || undefined} />
               <datalist id="f-pump-hps">{PUMP_HP.map((h) => <option key={h} value={h} />)}</datalist>
             </Field>
@@ -564,25 +565,24 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
                 <SelectContent>{PUMP_PHASES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-            <NumberField id="f-pump-lowering" label="Pump lowered to (ft)" hint="How deep the pump hangs, from the ground." value={f.pumpLowering} onChange={(v) => set({ pumpLowering: v })} error={err("pumpLowering")} warning={warn("pumpLowering")} />
-            <NumberField id="f-column-dia" label="Column pipe size (mm)" hint="The pipe the pump hangs on, for example 32, 40 or 50." value={f.columnPipeDia} onChange={(v) => set({ columnPipeDia: v })} error={err("columnPipeDia")} />
+            <NumberField id="f-pump-lowering" label="Pump lowered to" unit="ft" hint="How deep the pump hangs, from the ground." value={f.pumpLowering} onChange={(v) => set({ pumpLowering: v })} error={err("pumpLowering")} warning={warn("pumpLowering")} />
+            <NumberField id="f-column-dia" label="Column pipe size" unit="mm" hint="The pipe the pump hangs on, for example 32, 40 or 50." value={f.columnPipeDia} onChange={(v) => set({ columnPipeDia: v })} error={err("columnPipeDia")} />
             <Field id="f-column-material" label="Column pipe material">
               <Select value={f.columnPipeMaterial || null} onValueChange={(v) => set({ columnPipeMaterial: v ?? "" })} items={PIPE_MATERIALS}>
                 <SelectTrigger id="f-column-material" className="w-full"><SelectValue placeholder="PVC or MS" /></SelectTrigger>
                 <SelectContent>{PIPE_MATERIALS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
               </Select>
             </Field>
-          </div>
         </Panel>}
-      </div>
-      )}
+        <Panel title="Notes">
+          <Field id="f-notes" label="Anything the driller noticed">
+            <Textarea id="f-notes" value={f.remarks} onChange={(e) => set({ remarks: e.target.value })} />
+          </Field>
+        </Panel>
+      </>)}
 
       {step === "layers" && !editing && (
-        <LayersStep
-          draft={draft} setDraft={setDraft} materials={mats} totalDepth={input.totalDepth}
-          preview={preview}
-          layers={layers} pipes={pipes}
-        />
+        <LayersEditor layers={draft.layers} pipes={draft.pipes} materials={mats} totalDepth={input.totalDepth} onChange={(next) => setDraft({ ...draft, ...next })} />
       )}
 
       {step === "photos" && !editing && !isPhone && <PhotosStep draft={draft} setDraft={setDraft} />}
@@ -594,32 +594,38 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
         <CheckStep form={f} input={input} accuracyM={accuracyM} layers={layers} pipes={pipes} draft={draft} editing={editing} issues={allIssues} onEdit={go} />
       )}
 
-      <div className="flex items-center gap-2">
-        {index > 0 && <Button variant="outline" onClick={() => go(steps[index - 1].id)}>{text.actions.back}</Button>}
-        <div className="ml-auto flex gap-2">
+      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-6">
+        {index > 0 && <Button size="lg" variant="outline" className="border-2 border-edge" onClick={() => go(steps[index - 1].id)}>{text.actions.back}</Button>}
+        <div className="ml-auto flex flex-wrap gap-3">
           {editing && step !== "check" && (
-            <Button variant="outline" disabled={saving || hasProblems(borewellIssues)} onClick={save}>Save changes</Button>
+            <Button size="lg" variant="outline" className="border-2 border-edge" disabled={saving || hasProblems(borewellIssues)} onClick={save}>Save changes</Button>
           )}
           {step !== "check" ? (
-            <Button onClick={() => go(steps[index + 1].id)}>Next: {steps[index + 1].label}</Button>
+            <Button size="lg" onClick={() => go(steps[index + 1].id)}>Next: {steps[index + 1].label}</Button>
           ) : (
-            <Button disabled={saving || preparing > 0 || hasProblems(allIssues)} onClick={save}>
+            <Button size="lg" disabled={saving || preparing > 0 || hasProblems(allIssues)} onClick={save}>
               <Check />{preparing > 0 ? text.phone.preparing(preparing) : saving ? "Saving…" : editing ? "Save changes" : "Save borewell"}
             </Button>
           )}
         </div>
+      </div>
+      </div>
+      {(!isPhone || step === "layers") && drawing}
       </div>
       {dialog}
     </Page>
   );
 }
 
-function NumberField({ id, label, hint, value, onChange, error, warning }: {
-  id: string; label: string; hint?: string; value: string; onChange: (v: string) => void; error?: string; warning?: string;
+function NumberField({ id, label, unit, hint, value, onChange, error, warning }: {
+  id: string; label: string; unit: string; hint?: string; value: string; onChange: (v: string) => void; error?: string; warning?: string;
 }) {
   return (
     <Field id={id} label={label} hint={hint} error={error} warning={warning}>
-      <Input id={id} className="num" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error || undefined} aria-describedby={error || warning ? `${id}-msg` : undefined} />
+      <div className="relative">
+        <Input id={id} className="num pr-14" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!error || undefined} aria-describedby={cn(`${id}-unit`, (error || warning) && `${id}-msg`)} />
+        <span id={`${id}-unit`} className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-base text-muted-foreground">{unit}</span>
+      </div>
     </Field>
   );
 }
@@ -642,7 +648,9 @@ function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others, accur
   const [note, setNote] = useState<string | null>(null);
   /** The map picker is open when this is a string: what to search for straight away ("" for nothing). */
   const [picking, setPicking] = useState<string | null>(null);
-  const hasLocation = parseNumber(f.latitude) != null && parseNumber(f.longitude) != null;
+  const latitude = parseNumber(f.latitude), longitude = parseNumber(f.longitude);
+  /** Left out while a half-typed number is not a place on the map. */
+  const point = latitude != null && longitude != null && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
 
   const fromPhoto = async () => {
     setBusy("photo"); setNote(null);
@@ -683,49 +691,57 @@ function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others, accur
   };
 
   return (
-    <div className="grid gap-7">
-      <Panel title="Address">
-        <div className="grid gap-4 sm:grid-cols-4">
-          <Field id="f-house" label="House or plot no."><Input id="f-house" value={f.houseNo} onChange={(e) => set({ houseNo: e.target.value })} /></Field>
-          <Field id="f-address" label="Street or colony" className="sm:col-span-3"><Input id="f-address" value={f.address} onChange={(e) => set({ address: e.target.value })} /></Field>
-          <Field id="f-area" label="Area" className="sm:col-span-2"><Input id="f-area" value={f.area} onChange={(e) => set({ area: e.target.value })} placeholder="e.g. Sector H, Aliganj" /></Field>
-          <Field id="f-city" label="City" className="sm:col-span-2"><Input id="f-city" value={f.city} onChange={(e) => set({ city: e.target.value })} /></Field>
-        </div>
+    <>
+      <Panel title="Address" bodyClassName={GRID}>
+        <Field id="f-house" label="House or plot no."><Input id="f-house" value={f.houseNo} onChange={(e) => set({ houseNo: e.target.value })} /></Field>
+        <Field id="f-address" label="Street or colony"><Input id="f-address" value={f.address} onChange={(e) => set({ address: e.target.value })} /></Field>
+        <Field id="f-area" label="Area"><Input id="f-area" value={f.area} onChange={(e) => set({ area: e.target.value })} placeholder="e.g. Sector H, Aliganj" /></Field>
+        <Field id="f-city" label="City"><Input id="f-city" value={f.city} onChange={(e) => set({ city: e.target.value })} /></Field>
       </Panel>
 
-      <Panel title="Where is the borewell?" actions={hasLocation && <Chip tone="ok"><MapPin className="size-3" />{locationSourceText(f.locationSource === "unknown" ? "typed" : f.locationSource)}{accuracyM != null && ` ± ${accuracyM} m`}</Chip>}>
-        <div className="grid gap-4">
-          <p className="text-sm text-muted-foreground">{isPhone ? text.phone.positionIntro : "Choose the most accurate way you have. A photo taken at the borewell with GPS on is best."}</p>
-          <div className="grid gap-3 md:grid-cols-3">
-            {isPhone
-              ? <WayButton icon={<LocateFixed />} title={accuracyM != null ? text.phone.positionAgain : text.phone.position} body={text.phone.positionHint} onClick={fromGps} busy={busy === "position"} />
-              : <WayButton icon={<ImagePlus />} title="Use a photo's GPS" body="Most accurate" onClick={fromPhoto} busy={busy === "photo"} disabled={isPreview} />}
-            <WayButton icon={<Search />} title="Search for the address" body="Approximate · needs internet" onClick={() => setPicking([f.address, f.area, f.city].filter(Boolean).join(", "))} disabled={!(f.area || f.address)} />
-            <WayButton icon={<MapPin />} title="Pick on the map" body="Search for a place, then click the spot" onClick={() => setPicking("")} />
+      <Panel title="Where is it on the map?" bodyClassName="grid gap-5">
+        {isPhone && <p className="text-muted-foreground">{text.phone.positionIntro}</p>}
+        <div className="grid gap-3 md:grid-cols-2">
+          {isPhone
+            ? <WayButton icon={<LocateFixed />} title={accuracyM != null ? text.phone.positionAgain : text.phone.position} body={text.phone.positionHint} onClick={fromGps} busy={busy === "position"} />
+            : <WayButton icon={<ImagePlus />} title="Use a photo's GPS" body="Most accurate" onClick={fromPhoto} busy={busy === "photo"} disabled={isPreview} />}
+          <WayButton icon={<Search />} title="Search for the address" body="Approximate, needs internet" onClick={() => setPicking([f.address, f.area, f.city].filter(Boolean).join(", "))} disabled={!(f.area || f.address)} />
+          {isPhone && <WayButton icon={<MapPin />} title="Pick on the map" body="Search for a place, then click the spot" onClick={() => setPicking("")} />}
+        </div>
+        {!isPhone && <>
+          <p className="-mb-2.5 text-base">Or zoom in on the map and click the spot.</p>
+          <div className="isolate h-[340px] overflow-hidden rounded-lg">
+            <BaseMap center={point ? [point.latitude, point.longitude] : undefined} zoom={point ? 15 : 12} wheelZoom={false}>
+              <BorewellPins borewells={others} faint />
+              <ClickToPlace onPick={(p) => { set({ latitude: p.latitude.toFixed(6), longitude: p.longitude.toFixed(6), locationSource: "map" }); setNote(null); }} />
+              {point && <PlacedPin point={point} follow />}
+            </BaseMap>
           </div>
-          {note && <p className="rounded-md bg-muted px-3 py-2 text-sm">{note}</p>}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field id="f-paste" label="Or paste coordinates" hint='From a phone or GPS unit, for example "26.8930, 80.9420"'>
-              <Input id="f-paste" className="num" value={paste} onChange={(e) => applyPaste(e.target.value)} />
-            </Field>
-            <Field id="f-lat" label="Latitude" error={err("latitude")}>
-              <Input id="f-lat" className="num" inputMode="decimal" value={f.latitude} onChange={(e) => set({ latitude: e.target.value, locationSource: "typed" })} aria-invalid={!!err("latitude") || undefined} />
-            </Field>
-            <Field id="f-lon" label="Longitude" error={err("longitude")}>
-              <Input id="f-lon" className="num" inputMode="decimal" value={f.longitude} onChange={(e) => set({ longitude: e.target.value, locationSource: "typed" })} aria-invalid={!!err("longitude") || undefined} />
-            </Field>
+        </>}
+        {point ? (
+          <div className="-my-2 flex flex-wrap items-center gap-x-4">
+            <span className="flex items-center gap-1.5 text-base font-semibold text-ok"><MapPin className="size-4.5" aria-hidden="true" />{locationSourceText(f.locationSource === "unknown" ? "typed" : f.locationSource)}{accuracyM != null && ` ± ${accuracyM} m`}</span>
+            <Button variant="link" className="px-0 underline" onClick={() => { set({ latitude: "", longitude: "", locationSource: "unknown" }); setPaste(""); setNote(null); }}>Clear location</Button>
           </div>
-          {hasLocation && (
-            <div><Button variant="ghost" onClick={() => { set({ latitude: "", longitude: "", locationSource: "unknown" }); setPaste(""); setNote(null); }}><X />Clear location</Button></div>
-          )}
-          {!hasLocation && <p className="text-sm text-muted-foreground">You can save without a location and add it later. The borewell will not appear on the map until it has one.</p>}
+        ) : <p className="text-base text-muted-foreground">You can save without a location and add it later. The borewell is not on the map until it has one.</p>}
+        {note && <p role="status" className="rounded-lg bg-muted px-4 py-3 text-base">{note}</p>}
+        <div className={GRID}>
+          <Field id="f-lat" label="Latitude" error={err("latitude")}>
+            <Input id="f-lat" className="num" inputMode="decimal" placeholder="26.8930" value={f.latitude} onChange={(e) => set({ latitude: e.target.value, locationSource: "typed" })} aria-invalid={!!err("latitude") || undefined} />
+          </Field>
+          <Field id="f-lon" label="Longitude" error={err("longitude")}>
+            <Input id="f-lon" className="num" inputMode="decimal" placeholder="80.9420" value={f.longitude} onChange={(e) => set({ longitude: e.target.value, locationSource: "typed" })} aria-invalid={!!err("longitude") || undefined} />
+          </Field>
+          <Field id="f-paste" label="Or paste both together" hint='Such as "26.8930, 80.9420"'>
+            <Input id="f-paste" className="num" value={paste} onChange={(e) => applyPaste(e.target.value)} />
+          </Field>
         </div>
       </Panel>
       <MapPicker
         key={picking ?? "closed"}
         open={picking != null}
         search={picking ?? ""}
-        initial={hasLocation ? { latitude: parseNumber(f.latitude)!, longitude: parseNumber(f.longitude)! } : null}
+        initial={point}
         others={others}
         onClose={() => setPicking(null)}
         onPick={(p) => {
@@ -734,7 +750,7 @@ function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others, accur
           setPicking(null);
         }}
       />
-    </div>
+    </>
   );
 }
 
@@ -744,33 +760,11 @@ const WEAK_FIX_M = 30;
 function WayButton({ icon, title, body, onClick, busy, disabled }: { icon: React.ReactNode; title: string; body: string; onClick?: () => void; busy?: boolean; disabled?: boolean }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled || busy}
-      className="grid grid-cols-[auto_1fr] items-center gap-x-3 rounded-md border border-border px-3.5 py-3 text-left hover:border-primary disabled:opacity-50 disabled:hover:border-border [&_svg]:size-5 [&_svg]:text-primary">
+      className="grid min-h-19 grid-cols-[auto_1fr] content-center items-center gap-x-3.5 rounded-lg border-2 border-edge px-4 py-3 text-left hover:border-foreground disabled:opacity-50 disabled:hover:border-edge [&_svg]:size-6">
       <span className="row-span-2">{icon}</span>
-      <b className="text-sm">{busy ? "Working…" : title}</b>
-      <span className="text-xs text-muted-foreground">{body}</span>
+      <b className="text-[17px] leading-snug">{busy ? "Working…" : title}</b>
+      <span className="text-[15px] text-muted-foreground">{body}</span>
     </button>
-  );
-}
-
-// ── Layers & pipes ───────────────────────────────────────────────────────
-
-function LayersStep({ draft, setDraft, materials, totalDepth, preview, layers, pipes }: {
-  draft: Draft; setDraft: (d: Draft) => void; materials: Material[]; totalDepth: number | null | undefined;
-  preview: Borewell; layers: StrataLayer[]; pipes: PipeSegment[];
-}) {
-  // Side by side only from xl: below it the layer rows need the full width, or the drawing covers their Remove buttons.
-  return (
-    <div className="grid items-start gap-x-10 gap-y-7 xl:grid-cols-[minmax(0,1fr)_320px]">
-      <LayersEditor
-        layers={draft.layers} pipes={draft.pipes} materials={materials} totalDepth={totalDepth}
-        onChange={(next) => setDraft({ ...draft, ...next })}
-      />
-      <Panel title="Preview">
-        {layers.some((l) => Number.isFinite(l.endDepth)) || pipes.length ? (
-          <BorewellProfile borewell={preview} strata={layers.filter((l) => Number.isFinite(l.startDepth) && Number.isFinite(l.endDepth))} pipes={pipes.filter((p) => Number.isFinite(p.startDepth) && Number.isFinite(p.endDepth))} height={420} />
-        ) : <p className="text-sm text-muted-foreground">The drawing appears as you add layers and pipes.</p>}
-      </Panel>
-    </div>
   );
 }
 
@@ -793,34 +787,32 @@ function PhotosStep({ draft, setDraft }: { draft: Draft; setDraft: (d: Draft) =>
   };
   const name = (p: string) => p.split(/[\\/]/).pop();
   return (
-    <div className="grid gap-x-10 gap-y-7 md:grid-cols-2">
-      <Panel title="Photos" actions={<Button variant="outline" onClick={addPhotos} disabled={isPreview}><ImagePlus />Add photos</Button>} framed>
-        {draft.photos.length === 0 ? <p className="px-4 py-8 text-center text-sm text-muted-foreground">Rig, cuttings or site photos. Optional.</p> : (
-          <ul className="divide-y divide-border">
-            {draft.photos.map((p) => (
-              <li key={p.path} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                <span className="min-w-0 flex-1 truncate">{name(p.path)}</span>
-                <span className="text-xs text-muted-foreground">{p.captureDate ? formatDate(p.captureDate) : "No date"}{p.latitude != null && " · has GPS"}</span>
-                <Button variant="ghost" size="icon-sm" onClick={() => setDraft({ ...draft, photos: draft.photos.filter((x) => x.path !== p.path) })} aria-label={`Remove ${name(p.path)}`}><X /></Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-      <Panel title="Files" actions={<Button variant="outline" onClick={addFiles} disabled={isPreview}><Paperclip />Add files</Button>} framed>
-        {draft.files.length === 0 ? <p className="px-4 py-8 text-center text-sm text-muted-foreground">Drilling log, reports or permits. Optional.</p> : (
-          <ul className="divide-y divide-border">
-            {draft.files.map((p) => (
-              <li key={p} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                <span className="min-w-0 flex-1 truncate">{name(p)}</span>
-                <Button variant="ghost" size="icon-sm" onClick={() => setDraft({ ...draft, files: draft.files.filter((x) => x !== p) })} aria-label={`Remove ${name(p)}`}><X /></Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-      <p className="text-sm text-muted-foreground md:col-span-2">Copies are stored with the borewell when you save. Your original files are not moved or changed.</p>
-    </div>
+    <Panel title="Photos and files">
+      <div className="flex flex-wrap gap-3">
+        <Button size="lg" onClick={addPhotos} disabled={isPreview}><ImagePlus />Add photos</Button>
+        <Button size="lg" variant="outline" className="border-2 border-edge" onClick={addFiles} disabled={isPreview}><Paperclip />Add files</Button>
+      </div>
+      {draft.photos.length + draft.files.length > 0 && (
+        <ul className="mt-6 divide-y divide-border border-y border-border">
+          {draft.photos.map((p) => (
+            <li key={p.path} className="flex items-center gap-3 py-2 text-base">
+              <ImagePlus className="size-5 shrink-0 text-muted-foreground" aria-label="Photo" />
+              <span className="min-w-0 flex-1 truncate font-semibold">{name(p.path)}</span>
+              <span className="text-muted-foreground">{p.captureDate ? formatDate(p.captureDate) : "No date"}{p.latitude != null && ", has GPS"}</span>
+              <Button variant="ghost" size="icon-sm" onClick={() => setDraft({ ...draft, photos: draft.photos.filter((x) => x.path !== p.path) })} aria-label={`Remove ${name(p.path)}`}><X /></Button>
+            </li>
+          ))}
+          {draft.files.map((p) => (
+            <li key={p} className="flex items-center gap-3 py-2 text-base">
+              <Paperclip className="size-5 shrink-0 text-muted-foreground" aria-label="File" />
+              <span className="min-w-0 flex-1 truncate font-semibold">{name(p)}</span>
+              <Button variant="ghost" size="icon-sm" onClick={() => setDraft({ ...draft, files: draft.files.filter((x) => x !== p) })} aria-label={`Remove ${name(p)}`}><X /></Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-5 max-w-[65ch] text-base text-muted-foreground">Photos of the rig, the soil or the site, and papers such as bills. You can add them later too. Copies are kept with the borewell; your own files are not moved or changed.</p>
+    </Panel>
   );
 }
 
@@ -895,27 +887,27 @@ function CheckStep({ form: f, input, accuracyM, layers, pipes, draft, editing, i
   const problems = issues.filter((i) => i.severity === "problem");
   const warnings = issues.filter((i) => i.severity === "warning");
   const row = (label: string, value: React.ReactNode) => (
-    <div className={cn("grid gap-3 py-1.5 text-sm", isPhone ? "grid-cols-[120px_minmax(0,1fr)]" : "grid-cols-[170px_1fr]")}><dt className="text-muted-foreground">{label}</dt><dd>{value || <span className="text-muted-foreground">—</span>}</dd></div>
+    <div className={"flex justify-between gap-4 py-3 text-base"}><dt className="shrink-0 text-muted-foreground">{label}</dt><dd className="min-w-0 text-right font-semibold wrap-break-word">{value || <span className="text-muted-foreground">—</span>}</dd></div>
   );
   const section = (title: string, step: StepId, children: React.ReactNode) => (
-    <Panel title={title} actions={onEdit && <Button variant="ghost" onClick={() => onEdit(step)}>Change</Button>}><dl className="divide-y divide-border">{children}</dl></Panel>
+    <Panel title={title} actions={onEdit && <Button variant="link" className="px-1 underline" onClick={() => onEdit(step)}>Change</Button>}><dl className="-mt-4 divide-y divide-border">{children}</dl></Panel>
   );
   const ft = (v: number | null | undefined) => (v == null ? null : <span className="num">{v} ft</span>);
 
   return (
     <div className="grid gap-7">
       {problems.length > 0 ? (
-        <div className="rounded-md border border-destructive/40 bg-danger-soft px-4 py-3 text-sm text-destructive">
+        <div className="rounded-lg bg-danger-soft px-4 py-3 text-base text-destructive">
           <b>Fix these before saving:</b>
           <ul className="mt-1 list-disc pl-5">{problems.map((i) => <li key={i.message}><button type="button" className="text-left underline underline-offset-2" onClick={() => onEdit?.(stepOf(i))}>{i.message}</button></li>)}</ul>
         </div>
       ) : onEdit && (
-        <div className="rounded-md border border-ok/30 bg-ok-soft px-4 py-3 text-sm text-ok"><b>Ready to save.</b>{warnings.length > 0 && " Have a look at the notes below first."}</div>
+        <div className="rounded-lg bg-ok-soft px-4 py-3 text-base text-ok"><b>Ready to save.</b>{warnings.length > 0 && " Have a look at the notes below first."}</div>
       )}
       {warnings.length > 0 && (
-        <ul className="grid gap-1.5">{warnings.map((i) => <li key={i.message} className={cn("flex items-center gap-2 rounded-md px-3 py-2 text-sm", i.red ? "bg-danger-soft text-destructive" : "bg-warn-soft text-warn")}><TriangleAlert className="size-4" /><button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => onEdit?.(stepOf(i))}>{i.message}</button></li>)}</ul>
+        <ul className="grid gap-1.5">{warnings.map((i) => <li key={i.message} className={cn("flex items-center gap-2.5 rounded-lg px-4 py-2.5 text-base font-semibold", i.red ? "bg-danger-soft text-destructive" : "bg-warn-soft text-warn")}><TriangleAlert className="size-5 shrink-0" /><button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => onEdit?.(stepOf(i))}>{i.message}</button></li>)}</ul>
       )}
-      <div className="grid gap-x-10 gap-y-7 md:grid-cols-2">
+      <div className="grid gap-x-10 gap-y-9 lg:grid-cols-2">
         {section("Basics", "basics", <>
           {row("Borewell ID", <span className="num">{f.borewellId}</span>)}
           {row("Owner", f.ownerName)}
@@ -927,7 +919,7 @@ function CheckStep({ form: f, input, accuracyM, layers, pipes, draft, editing, i
         {section("Location", "location", <>
           {row("Address", [f.houseNo, f.address, f.area, f.city].filter(Boolean).join(", "))}
           {row("GPS location", input.latitude != null && input.longitude != null
-            ? <><span className="num">{input.latitude}, {input.longitude}</span><span className="block text-xs text-muted-foreground">{locationSourceText(input.locationSource ?? "typed")}{accuracyM != null && ` ± ${accuracyM} m`}</span></>
+            ? <><span className="num">{input.latitude}, {input.longitude}</span><span className="block text-sm font-normal text-muted-foreground">{locationSourceText(input.locationSource ?? "typed")}{accuracyM != null && ` ± ${accuracyM} m`}</span></>
             : "Not added yet")}
         </>)}
         {section("Drilling & water", "drilling", <>
@@ -942,7 +934,7 @@ function CheckStep({ form: f, input, accuracyM, layers, pipes, draft, editing, i
           </>}
           {row("Notes", f.remarks)}
         </>)}
-        {!editing && section(isPhone ? "Layers, pipes & photos" : "Layers, pipes, photos & files", "layers", <>
+        {!editing && section("Layers & photos", "layers", <>
           {row("Soil layers", count(layers.length, "layer", "None yet"))}
           {row("Pipes", count(pipes.length, "piece", "None yet"))}
           {row("Photos", count((draft.field?.photos ?? draft.photos).length, "photo", "None"))}

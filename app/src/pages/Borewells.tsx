@@ -270,10 +270,10 @@ export function Borewells() {
               {nothingYet ? <>
                 <p className="max-w-md text-base text-muted-foreground">Add your first borewell, or bring in existing drilling logs from an Excel file.</p>
                 <div className="flex gap-2.5">
-                  <Button className="h-11.5 px-4 text-[15px]" render={<Link to="/new" />}><Plus />{text.nav.newBorewell}</Button>
-                  <Button className="h-11.5 px-4 text-[15px]" variant="outline" render={<Link to="/import" />}><Upload />{text.nav.import}</Button>
+                  <Button render={<Link to="/new" />}><Plus />{text.nav.newBorewell}</Button>
+                  <Button variant="outline" render={<Link to="/import" />}><Upload />{text.nav.import}</Button>
                 </div>
-              </> : <Button className="h-11.5 px-4 text-[15px]" onClick={clear}>Clear filters</Button>}
+              </> : <Button onClick={clear}>Clear filters</Button>}
             </div>
           )}
           {sorted.length > 0 && <div className="flex flex-wrap items-center gap-3 px-3 py-4 text-[15px] text-muted-foreground">{showing}{showMore}</div>}
@@ -306,8 +306,8 @@ function Beside({ item, onOpen, onLayer }: { item: BorewellListItem; onOpen: () 
         <div className={cn(figure, "bg-muted")}>Total depth<Big value={b.totalDepth} /></div>
       </div>
       <div className="mt-4 flex gap-2.5">
-        <Button className="h-11.5 flex-1 text-[15px]" onClick={onOpen}>Open borewell</Button>
-        <Button className="h-11.5 px-4 text-[15px]" variant="outline" disabled={!r || isPreview} onClick={() => r && saveReport(r)}><FileText />PDF report</Button>
+        <Button className="flex-1" onClick={onOpen}>Open borewell</Button>
+        <Button variant="outline" disabled={!r || isPreview} onClick={() => r && saveReport(r)}><FileText />PDF report</Button>
       </div>
     </aside>
   );
@@ -317,7 +317,7 @@ const Big = ({ value }: { value: number | null }) => (
   <div className="num text-[42px] leading-none font-black font-stretch-semi-condensed">{value ?? "—"}{value != null && <span className="text-xl"> ft</span>}</div>
 );
 
-const FILTER = "h-11.5 border-2 text-base md:text-base dark:bg-transparent";
+const FILTER = "h-11.5 dark:bg-transparent";
 
 function RangeInput({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
   const invalid = parseNumber(value) === undefined;

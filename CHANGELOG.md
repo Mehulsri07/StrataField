@@ -20,6 +20,11 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 - **A borewell's page has one large drawing**, with every layer named beside it and the water, pump
   and pipes marked at their depths. It takes the place of the Overview and Layers & pipes tabs. The
   Pipes table counts 10 ft pipes, and a small map shows where the borewell is.
+- **New borewell draws the borewell as you type**, beside every step, with its water, pump and depth.
+  Boxes and buttons are bigger, and the map is on the Location step, ready to be clicked.
+- **Adding a layer is one click.** Click the soil you reached and a layer of it starts where the last
+  one ended. Pipes are added as plain or screen, and the number of 10 ft pipes is counted for you.
+  Edit layers works the same way.
 - **Every screen opens at its top**, not where the last one was scrolled to.
 - **A water level below the pump or the borewell no longer stops you saving.** It is shown in red,
   so a slip is easy to spot, and the borewell can be saved as it is.

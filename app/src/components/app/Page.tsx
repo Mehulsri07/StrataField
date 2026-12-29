@@ -23,7 +23,7 @@ export function PageHeader({ back, title, sub, actions, children }: { back?: Rea
           {sub && <p className={cn("text-muted-foreground", isPhone ? "mt-1 text-sm" : "mt-3 max-w-[70ch] text-lg leading-snug")}>{sub}</p>}
         </div>
         {actions && (
-          <div className={cn("flex flex-wrap items-center gap-2.5", isPhone ? "ml-auto has-[.num]:ml-0 has-[.num]:w-full" : "pt-2 [&_[data-slot=button]]:h-11.5 [&_[data-slot=button]]:min-w-11.5 [&_[data-slot=button]]:px-4 [&_[data-slot=button]]:text-[15px] [&_[data-slot=select-trigger]]:h-11.5! [&_[data-slot=select-trigger]]:text-[15px]")}>{actions}</div>
+          <div className={cn("flex flex-wrap items-center gap-2.5", isPhone ? "ml-auto has-[.num]:ml-0 has-[.num]:w-full" : "pt-2 [&_[data-slot=select-trigger]]:h-11.5!")}>{actions}</div>
         )}
       </div>
       {children}
@@ -44,7 +44,7 @@ export function Panel({ title, actions, children, className, bodyClassName, fram
     <section className={cn("min-w-0", className)}>
       {(title || actions) && (
         <div className={cn("flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1 pb-2", !framed && "border-b border-border")}>
-          {title && <h2 className="text-[22px] leading-tight">{title}</h2>}
+          {title && <h2 className="text-[28px] leading-tight">{title}</h2>}
           {actions && <div className="ml-auto flex gap-2">{actions}</div>}
         </div>
       )}

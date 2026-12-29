@@ -6,8 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Panel } from "@/components/app/Page";
-import { PipeSwatch } from "./patterns";
-import { text } from "@/text";
+import { MaterialSwatch, patternFill } from "./patterns";
 import { cn } from "cn";
 import { isPhone } from "@/lib/platform";
 
@@ -67,16 +66,14 @@ export function rowIssues(layers: LayerRow[], pipes: PipeRow[], materials: Mater
 
 /**
  * Editable soil layers and pipe pieces. Used by New borewell and by Edit layers & pipes.
- * With `onSelect`, clicking a row selects it (for the soil palette on the editor screen).
+ * Clicking a soil under the rows adds a layer of it, starting where the last one ends.
  */
-export function LayersEditor({ layers, pipes, onChange, materials, totalDepth, selectedKey, onSelect }: {
+export function LayersEditor({ layers, pipes, onChange, materials, totalDepth }: {
   layers: LayerRow[];
   pipes: PipeRow[];
   onChange: (next: { layers: LayerRow[]; pipes: PipeRow[] }) => void;
   materials: Material[];
   totalDepth: number | null | undefined;
-  selectedKey?: string | null;
-  onSelect?: (key: string) => void;
 }) {
   const soilItems = materials.map((m) => ({ value: m.id, label: m.name }));
   const { layerIssues, pipeIssues } = rowIssues(layers, pipes, materials, totalDepth);
@@ -85,77 +82,121 @@ export function LayersEditor({ layers, pipes, onChange, materials, totalDepth, s
   const setLayer = (i: number, patch: Partial<LayerRow>) => setLayers(layers.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const setPipe = (i: number, patch: Partial<PipeRow>) => setPipes(pipes.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const lastEnd = (rows: { end: string }[]) => (rows.length ? rows[rows.length - 1].end : "0");
-  const addLayer = () => {
-    const row = { key: newKey(), start: lastEnd(layers), end: "", materialId: "", remarks: "", waterBearing: false };
-    setLayers([...layers, row]);
-    onSelect?.(row.key);
-  };
-  const addPipe = () => setPipes([...pipes, {
-    key: newKey(), start: lastEnd(pipes), end: "",
-    kind: pipes.length === 0 ? "plain" : pipes[pipes.length - 1].kind === "plain" ? "slotted" : "plain",
-  }]);
+  const addLayer = (materialId: string) => setLayers([...layers, { key: newKey(), start: lastEnd(layers), end: "", materialId, remarks: "", waterBearing: false }]);
+  const addPipe = (kind: PipeRow["kind"]) => setPipes([...pipes, { key: newKey(), start: lastEnd(pipes), end: "", kind }]);
+  /** Pipes come 10 ft long. */
+  const pieces = (rows: PipeRow[]) => Math.round(rows.reduce((sum, r) => sum + Math.max(0, (parseNumber(r.end) ?? 0) - (parseNumber(r.start) ?? 0)), 0)) / 10;
   const fillGap = (gap: [number, number]) => setLayers(
     [...layers, { key: newKey(), start: String(gap[0]), end: String(gap[1]), materialId: "not_recorded", remarks: "", waterBearing: false }]
       .sort((a, b) => (parseNumber(a.start) ?? 0) - (parseNumber(b.start) ?? 0)),
   );
   // Missing soil types show in the row itself ("Choose…"), so they are not repeated in the list.
   const visibleLayerIssues = layerIssues.filter((i) => !i.message.startsWith("Choose a soil type"));
-  // Fits the layer editor's middle column on a 1366-pixel-wide laptop screen.
-  // On the phone each layer takes two lines: depths and soil type, then notes, water and Remove.
-  const cols = isPhone ? "grid-cols-[64px_64px_minmax(0,1fr)_auto]" : "grid-cols-[64px_64px_minmax(136px,1fr)_minmax(56px,1fr)_72px_auto]";
+  // Beside the drawing on a 1280-pixel-wide screen. On the phone each layer takes two lines:
+  // depths and soil type, then notes, water and Remove.
+  const cols = isPhone ? "grid-cols-[72px_72px_minmax(0,1fr)_auto]" : "grid-cols-[36px_76px_76px_minmax(150px,1.2fr)_minmax(80px,1fr)_60px_40px]";
+  const depthBox = "num px-2.5 text-right";
 
   return (
-    <div className="grid min-w-0 gap-4">
-      <Panel title="Soil layers" actions={<Button variant="outline" onClick={addLayer}><Plus />Add layer</Button>} bodyClassName="grid gap-1.5">
-        {layers.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">No layers yet. Add the first one, starting at 0 ft.</p>}
-        {layers.length > 0 && !isPhone && (
-          <div className={cn("grid items-center gap-2 px-1.5 text-xs font-medium text-muted-foreground", cols)}>
-            <span>From (ft)</span><span>To (ft)</span><span>Soil type</span><span>Notes</span><span className="text-center whitespace-nowrap">Holds water</span><span />
+    <div className="grid min-w-0 gap-11">
+      <Panel title="Soil layers">
+        {layers.length === 0 ? <p className="text-lg text-muted-foreground">No layers yet. Choose the first soil below, starting at the ground.</p> : (
+          <div className="overflow-x-auto pb-1">
+            <div className={cn(!isPhone && "min-w-[590px]")}>
+              {!isPhone && (
+                <div aria-hidden="true" className={cn("grid items-end gap-x-2 border-b-[5px] border-foreground pb-2 text-[15px] font-medium text-muted-foreground", cols)}>
+                  <span /><span className="text-right">From (ft)</span><span className="text-right">To (ft)</span><span>Soil</span><span>Notes</span><span className="text-center leading-tight">Holds water</span><span />
+                </div>
+              )}
+              {layers.map((r, i) => {
+                const soil = materials.find((m) => m.id === r.materialId);
+                return (
+                  <div key={r.key} className={cn("grid items-center border-b border-border", cols, isPhone ? "gap-2 py-3" : "h-17 gap-x-2")}>
+                    {!isPhone && (
+                      <svg className="-mb-px h-[calc(100%+1px)] w-full self-stretch" aria-hidden="true">
+                        <rect width="100%" height="100%" fill={soil?.color ?? "var(--muted)"} />
+                        {soil && <rect width="100%" height="100%" fill={patternFill(soil.pattern)} />}
+                      </svg>
+                    )}
+                    <Input className={depthBox} inputMode="decimal" value={r.start} onChange={(e) => setLayer(i, { start: e.target.value })} placeholder={isPhone ? "From" : undefined} aria-label={`Layer ${i + 1} from`} />
+                    <Input className={depthBox} inputMode="decimal" value={r.end} onChange={(e) => setLayer(i, { end: e.target.value })} placeholder={isPhone ? "To" : undefined} aria-label={`Layer ${i + 1} to`} autoFocus={i === layers.length - 1 && !r.end} />
+                    <Select value={r.materialId || null} onValueChange={(v) => setLayer(i, { materialId: v ?? "" })} items={soilItems}>
+                      <SelectTrigger className={cn("w-full font-semibold", isPhone && "col-span-2", !r.materialId && "text-muted-foreground")} aria-label={`Layer ${i + 1} soil type`}><SelectValue placeholder="Choose…" /></SelectTrigger>
+                      <SelectContent>{soilItems.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+                    </Select>
+                    <Input value={r.remarks} onChange={(e) => setLayer(i, { remarks: e.target.value })} placeholder={isPhone ? "Notes" : "Optional"} aria-label={`Layer ${i + 1} notes`} className={cn(isPhone && "col-span-2")} />
+                    <label className={cn(isPhone ? "flex min-h-11 items-center gap-2 pl-1 text-base" : "contents")}>
+                      <Checkbox checked={r.waterBearing} onCheckedChange={(v) => setLayer(i, { waterBearing: !!v })} aria-label={`Layer ${i + 1} holds water`} className="size-11 justify-self-center rounded-lg border-2 border-edge data-checked:border-gauge data-checked:bg-gauge data-checked:text-white dark:data-checked:bg-gauge [&_svg]:size-6!" />
+                      {isPhone && "Holds water"}
+                    </label>
+                    <Button variant="ghost" size="icon-sm" onClick={() => setLayers(layers.filter((_, j) => j !== i))} aria-label={`Remove layer ${i + 1}`}><Trash2 /></Button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
-        {layers.map((r, i) => (
-          <div
-            key={r.key}
-            onFocusCapture={() => onSelect?.(r.key)}
-            onClick={() => onSelect?.(r.key)}
-            className={cn("grid items-center gap-2 rounded-md p-1.5", cols, onSelect && r.key === selectedKey && "bg-accent", isPhone && "rounded-none border-b border-border px-0 pb-3")}
-          >
-            <Input className="num" inputMode="decimal" value={r.start} onChange={(e) => setLayer(i, { start: e.target.value })} placeholder={isPhone ? "From" : undefined} aria-label={`Layer ${i + 1} from`} />
-            <Input className="num" inputMode="decimal" value={r.end} onChange={(e) => setLayer(i, { end: e.target.value })} placeholder={isPhone ? "To" : undefined} aria-label={`Layer ${i + 1} to`} autoFocus={i === layers.length - 1 && !r.end} />
-            <Select value={r.materialId || null} onValueChange={(v) => setLayer(i, { materialId: v ?? "" })} items={soilItems}>
-              <SelectTrigger className={cn("w-full bg-card", isPhone && "col-span-2", !r.materialId && "text-muted-foreground")} aria-label={`Layer ${i + 1} soil type`}><SelectValue placeholder="Choose…" /></SelectTrigger>
-              <SelectContent>{soilItems.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
-            </Select>
-            <Input value={r.remarks} onChange={(e) => setLayer(i, { remarks: e.target.value })} placeholder={isPhone ? "Notes" : "Optional"} aria-label={`Layer ${i + 1} notes`} className={cn(isPhone && "col-span-2")} />
-            <label className={cn(isPhone ? "flex min-h-10 items-center gap-2 pl-1 text-sm" : "contents")}>
-              <Checkbox checked={r.waterBearing} onCheckedChange={(v) => setLayer(i, { waterBearing: !!v })} aria-label={`Layer ${i + 1} holds water`} className="justify-self-center" />
-              {isPhone && "Holds water"}
-            </label>
-            <Button variant="ghost" size="icon-sm" onClick={(e) => { e.stopPropagation(); setLayers(layers.filter((_, j) => j !== i)); }} aria-label={`Remove layer ${i + 1}`}><Trash2 /></Button>
-          </div>
-        ))}
         <IssueList issues={visibleLayerIssues} onFillGap={fillGap} />
+        <h3 className="mt-6 mb-3 text-[23px] leading-tight font-extrabold font-stretch-semi-condensed">{layers.length ? `Add a layer from ${lastEnd(layers) || "?"} ft` : "First layer, from 0 ft"}</h3>
+        <div className="flex flex-wrap gap-2.5">
+          {materials.map((m) => (
+            <button key={m.id} type="button" onClick={() => addLayer(m.id)} aria-label={`Add ${m.name}`}
+              className="flex h-13 items-center gap-2.5 rounded-lg border-2 border-edge pr-4 pl-1.5 text-base font-bold hover:border-foreground">
+              <MaterialSwatch color={m.color} pattern={m.pattern} size={36} />{m.name}
+            </button>
+          ))}
+        </div>
       </Panel>
 
-      <Panel title="Pipes" actions={<Button variant="outline" onClick={addPipe}><Plus />Add pipe piece</Button>} bodyClassName="grid gap-2">
-        {pipes.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">No pipes yet.</p>}
-        {pipes.map((r, i) => (
-          <div key={r.key} className={cn("grid items-center gap-2 px-1.5", isPhone ? "grid-cols-[64px_64px_1fr_auto] border-b border-border px-0 pb-3" : "grid-cols-[64px_64px_minmax(180px,1fr)_auto]")}>
-            <Input className="num" inputMode="decimal" value={r.start} onChange={(e) => setPipe(i, { start: e.target.value })} aria-label={`Pipe ${i + 1} from (ft)`} placeholder="From" />
-            <Input className="num" inputMode="decimal" value={r.end} onChange={(e) => setPipe(i, { end: e.target.value })} aria-label={`Pipe ${i + 1} to (ft)`} placeholder="To" />
-            <div className={cn("flex gap-1.5", isPhone && "order-last col-span-full")} role="radiogroup" aria-label={`Pipe ${i + 1} type`}>
-              {(["plain", "slotted"] as const).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={r.kind === k} onClick={() => setPipe(i, { kind: k })}
-                  className={cn("flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-[13px]", r.kind === k ? "border-primary bg-accent text-accent-foreground" : "border-border")}>
-                  <PipeSwatch kind={k} />{k === "plain" ? text.geology.plainPipe : "Screen pipe"}
-                </button>
+      <Panel title="Pipes">
+        {pipes.length === 0 ? <p className="text-lg text-muted-foreground">No pipes yet.</p> : (
+          <div className="overflow-x-auto pb-1">
+            <div className={cn(!isPhone && "min-w-[560px] border-t-[5px] border-foreground")}>
+              {pipes.map((r, i) => (
+                <div key={r.key} className={cn("grid items-center gap-2 border-b border-border", isPhone ? "grid-cols-[72px_72px_1fr_auto] py-3" : "h-17 grid-cols-[36px_76px_76px_minmax(190px,1fr)_84px_40px]")}>
+                  {!isPhone && (
+                    <svg className="-mb-px h-[calc(100%+1px)] w-full self-stretch" aria-hidden="true">
+                      <rect width="100%" height="100%" fill={r.kind === "plain" ? "var(--pipe-plain)" : "var(--pipe-screen)"} />
+                      {r.kind === "slotted" && <rect x="20%" width="60%" height="100%" fill="url(#p-slots)" />}
+                    </svg>
+                  )}
+                  <Input className={depthBox} inputMode="decimal" value={r.start} onChange={(e) => setPipe(i, { start: e.target.value })} aria-label={`Pipe ${i + 1} from (ft)`} placeholder="From" />
+                  <Input className={depthBox} inputMode="decimal" value={r.end} onChange={(e) => setPipe(i, { end: e.target.value })} aria-label={`Pipe ${i + 1} to (ft)`} placeholder="To" autoFocus={i === pipes.length - 1 && !r.end} />
+                  <Choice className={cn(isPhone && "order-last col-span-full")} label={`Pipe ${i + 1} type`} value={r.kind} onChange={(kind) => setPipe(i, { kind })} options={[{ value: "plain", label: "Plain" }, { value: "slotted", label: "Screen" }]} />
+                  <span className="text-right text-[15px] whitespace-nowrap text-muted-foreground">{pieces([r]) > 0 && <><b className="num text-2xl leading-none font-extrabold text-foreground font-stretch-semi-condensed">{pieces([r])}</b> {pieces([r]) === 1 ? "pipe" : "pipes"}</>}</span>
+                  <Button variant="ghost" size="icon-sm" onClick={() => setPipes(pipes.filter((_, j) => j !== i))} aria-label={`Remove pipe ${i + 1}`}><Trash2 /></Button>
+                </div>
               ))}
             </div>
-            <Button variant="ghost" size="icon-sm" className={cn(isPhone && "col-start-4")} onClick={() => setPipes(pipes.filter((_, j) => j !== i))} aria-label={`Remove pipe ${i + 1}`}><Trash2 /></Button>
           </div>
-        ))}
+        )}
         <IssueList issues={pipeIssues} />
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <Button variant="outline" size="lg" className="border-2 border-edge" onClick={() => addPipe("plain")}><Plus />Add plain pipe</Button>
+          <Button variant="outline" size="lg" className="border-2 border-edge" onClick={() => addPipe("slotted")}><Plus />Add screen pipe</Button>
+          {pipes.length > 0 && (
+            <span className="text-[17px]">
+              {(["plain", "slotted"] as const).map((k) => <span key={k}>{k === "slotted" && " and "}<b className="num text-[28px] leading-none font-extrabold font-stretch-semi-condensed">{pieces(pipes.filter((p) => p.kind === k))}</b> {k === "plain" ? "plain" : "screen"}</span>)}, 10 ft each
+            </span>
+          )}
+        </div>
       </Panel>
+    </div>
+  );
+}
+
+/** One of a few answers, each a button to press: the chosen one is filled. */
+export function Choice<T extends string>({ label, value, options, onChange, className }: {
+  label: string; value: T; options: { value: T; label: string; hint?: string }[]; onChange: (value: T) => void; className?: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className={cn("flex flex-wrap gap-2", className)}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
+          className={cn("min-h-12 flex-1 rounded-lg border-2 px-4 py-2 font-bold", o.hint ? "min-h-19 text-left text-xl" : "text-base", o.value === value ? "border-gauge bg-gauge text-white" : "border-edge hover:border-foreground")}>
+          {o.label}{o.hint && <span className="block text-[15px] font-normal">{o.hint}</span>}
+        </button>
+      ))}
     </div>
   );
 }
@@ -163,10 +204,10 @@ export function LayersEditor({ layers, pipes, onChange, materials, totalDepth, s
 export function IssueList({ issues, onFillGap }: { issues: Issue[]; onFillGap?: (gap: [number, number]) => void }) {
   if (!issues.length) return null;
   return (
-    <ul className="mt-2 grid gap-1.5">
+    <ul className="mt-4 grid gap-2">
       {issues.map((i) => (
-        <li key={i.message} className={cn("flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-sm", i.severity === "problem" ? "bg-danger-soft text-destructive" : "bg-warn-soft text-warn")}>
-          <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+        <li key={i.message} className={cn("flex flex-wrap items-center gap-2 rounded-lg px-4 py-2.5 text-base font-semibold", i.severity === "problem" ? "bg-danger-soft text-destructive" : "bg-warn-soft text-warn")}>
+          <TriangleAlert className="size-5 shrink-0" aria-hidden="true" />
           <span className="flex-1">{i.message}</span>
           {i.gap && onFillGap && <Button variant="outline" size="sm" onClick={() => onFillGap(i.gap!)}>Mark {i.gap[0]}–{i.gap[1]} ft as not recorded</Button>}
         </li>

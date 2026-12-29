@@ -26,7 +26,6 @@ import { saveReport } from "@/lib/saveReport";
 import { cn } from "cn";
 import { isPhone } from "@/lib/platform";
 
-const BIG = "h-11.5 px-4 text-[15px]";
 const METHOD: Record<string, string> = { ROTARY: "Rotary", DTH: "DTH (down-the-hole)", MANUAL: "Manual", UNKNOWN: "Not known" };
 
 export function BorewellDetail() {
@@ -112,10 +111,10 @@ export function BorewellDetail() {
             </TabsList>
             {!b.deletedAt && !isPhone && (
               <div className="ml-auto flex flex-wrap gap-2.5 pb-3.5">
-                <Button className={BIG} variant="outline" render={<Link to={`/borewell/${b.id}/edit`} />}><Pencil />Edit details</Button>
-                <Button className={BIG} variant="outline" render={<Link to={`/borewell/${b.id}/layers`} />}><Layers />Edit layers</Button>
-                <Button className={BIG} disabled={isPreview} onClick={() => saveReport(r)}><FileText />Make PDF report</Button>
-                <Button className="size-11.5" variant="ghost" onClick={moveToBin} aria-label="Move to Recycle bin"><Trash2 /></Button>
+                <Button variant="outline" render={<Link to={`/borewell/${b.id}/edit`} />}><Pencil />Edit details</Button>
+                <Button variant="outline" render={<Link to={`/borewell/${b.id}/layers`} />}><Layers />Edit layers</Button>
+                <Button disabled={isPreview} onClick={() => saveReport(r)}><FileText />Make PDF report</Button>
+                <Button size="icon" variant="ghost" onClick={moveToBin} aria-label="Move to Recycle bin"><Trash2 /></Button>
               </div>
             )}
           </div>
@@ -125,14 +124,14 @@ export function BorewellDetail() {
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md bg-warn-soft px-4 py-3 text-base">
             <Trash2 className="size-4.5 text-warn" aria-hidden="true" />
             <span>This borewell is in the Recycle bin (moved {formatWhen(b.deletedAt)}).</span>
-            <Button className={cn(BIG, "ml-auto")} variant="outline" onClick={() => run(() => api.borewells.restore(b.id), `${b.borewellId} restored`)}><RotateCcw />Restore</Button>
+            <Button className="ml-auto" variant="outline" onClick={() => run(() => api.borewells.restore(b.id), `${b.borewellId} restored`)}><RotateCcw />Restore</Button>
           </div>
         )}
 
         <TabsContent value="overview" className="pt-6">
           <div className="flex flex-wrap items-start gap-9 2xl:gap-11">
             <Panel title="What is in the ground" className="flex-[3_1_640px]"
-              actions={drawn && !isPreview && !isPhone && <Button className={BIG} variant="outline" onClick={savePicture}><Download />Save as picture</Button>}>
+              actions={drawn && !isPreview && !isPhone && <Button variant="outline" onClick={savePicture}><Download />Save as picture</Button>}>
               {!drawn ? (
                 <EmptyNote>
                   No layers or pipes yet.{!isPhone && <> <Link className="text-primary underline underline-offset-4" to={`/borewell/${b.id}/layers`}>Add them</Link> to see the drawing.</>}
@@ -169,7 +168,7 @@ export function BorewellDetail() {
                 {b.remarks && <p className="border-t border-border pt-3 text-base wrap-break-word"><span className="text-muted-foreground">Notes: </span>{b.remarks}</p>}
               </Panel>
 
-              <Panel title="Location" actions={b.latitude != null && <Button className={BIG} variant="outline" render={<Link to={`/map?select=${b.id}`} />}><MapIcon />Show on map</Button>}>
+              <Panel title="Location" actions={b.latitude != null && <Button variant="outline" render={<Link to={`/map?select=${b.id}`} />}><MapIcon />Show on map</Button>}>
                 {b.latitude != null && b.longitude != null && (
                   <div className="isolate mb-6 h-[220px] overflow-hidden rounded-lg">
                     <BaseMap center={[b.latitude, b.longitude]} zoom={14} interactive={false}><BorewellPins borewells={[b]} selectedId={b.id} /></BaseMap>
@@ -309,7 +308,7 @@ function WaterTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
             <div className="grid gap-1.5"><Label htmlFor="w-pump">While pumping (ft)</Label><Input id="w-pump" className="num" inputMode="decimal" value={form.pumping} onChange={(e) => setForm({ ...form, pumping: e.target.value })} aria-invalid={pumping === undefined || undefined} /></div>
           </div>
           <div className="grid gap-1.5"><Label htmlFor="w-notes">Notes</Label><Input id="w-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional" /></div>
-          <Button className={BIG} disabled={invalid} onClick={add}>Add reading</Button>
+          <Button disabled={invalid} onClick={add}>Add reading</Button>
         </div>
       </Panel>}
     </div>
@@ -332,7 +331,7 @@ function PhotosTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; 
     }
   };
   return (
-    <Panel title="Field photos" actions={<Button className={BIG} variant="outline" onClick={add}><ImagePlus />Add photos</Button>}>
+    <Panel title="Field photos" actions={<Button variant="outline" onClick={add}><ImagePlus />Add photos</Button>}>
       {r.photos.length === 0 ? (
         <EmptyNote>No photos yet. Add rig, cuttings or site photos to keep the field evidence with this borewell. The date and GPS position are read from each photo when the camera saved them.</EmptyNote>
       ) : (
@@ -370,7 +369,7 @@ function FilesTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
   };
   const icon = (kind: string) => (kind === "excel" ? <FileSpreadsheet className="size-4" /> : kind === "pdf" ? <FileText className="size-4" /> : <FileIcon className="size-4" />);
   return (
-    <Panel title="Files" actions={<Button className={BIG} variant="outline" onClick={add}><Paperclip />Add file</Button>}>
+    <Panel title="Files" actions={<Button variant="outline" onClick={add}><Paperclip />Add file</Button>}>
       {r.files.length === 0 ? <EmptyNote>No files yet. Add the drilling log, reports or permits for this borewell.</EmptyNote> : (
         <ul className="divide-y divide-border">
           {r.files.map((f) => (

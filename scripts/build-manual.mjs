@@ -151,8 +151,8 @@ async function takeShots() {
       await __t.choose(document.querySelector('#f-pump-phase'), 'Single phase'); __t.type(document.querySelector('#f-column-dia'), '32'); await __t.choose(document.querySelector('#f-column-material'), 'PVC'); return true;`);
     await shot("new-3-drilling");
     await page(`__t.btn('Next: Layers').click(); await __t.wait(400);
-      __t.btn('Add layer').click(); await __t.wait(150); __t.type(document.querySelector('input[aria-label="Layer 1 to"]'), '40'); await __t.choose(document.querySelector('[aria-label="Layer 1 soil type"]'), 'Clay');
-      __t.btn('Add layer').click(); await __t.wait(150); __t.type(document.querySelector('input[aria-label="Layer 2 from"]'), '50'); __t.type(document.querySelector('input[aria-label="Layer 2 to"]'), '120'); await __t.choose(document.querySelector('[aria-label="Layer 2 soil type"]'), 'Coarse Sand'); await __t.wait(300); return true;`);
+      document.querySelector('[aria-label="Add Clay"]').click(); await __t.wait(150); __t.type(document.querySelector('input[aria-label="Layer 1 to"]'), '40');
+      document.querySelector('[aria-label="Add Coarse Sand"]').click(); await __t.wait(150); __t.type(document.querySelector('input[aria-label="Layer 2 from"]'), '50'); __t.type(document.querySelector('input[aria-label="Layer 2 to"]'), '120'); await __t.wait(300); return true;`);
     await shot("new-4-layers");
     await page(`__t.btn('Mark 40').click(); await __t.wait(300); __t.btn('Next: Photos').click(); await __t.wait(300); __t.btn('Next: Check').click(); await __t.wait(500); return true;`);
     await shot("new-6-check");
