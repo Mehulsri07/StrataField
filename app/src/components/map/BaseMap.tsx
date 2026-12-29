@@ -15,7 +15,7 @@ export const CITY_CENTRE: LatLngExpression = [26.85, 80.95];
  * works without internet. Otherwise OpenStreetMap's online tiles are used; without internet those
  * show a plain background, and everything drawn on top (pins, water colours, lines) still works.
  */
-export function BaseMap({ children, className, bounds, center = CITY_CENTRE, zoom = 12, onReady, interactive = true }: {
+export function BaseMap({ children, className, bounds, center = CITY_CENTRE, zoom = 12, onReady, interactive = true, wheelZoom = interactive }: {
   children?: ReactNode;
   className?: string;
   bounds?: LatLngBoundsExpression;
@@ -23,6 +23,8 @@ export function BaseMap({ children, className, bounds, center = CITY_CENTRE, zoo
   zoom?: number;
   onReady?: (map: LeafletMap) => void;
   interactive?: boolean;
+  /** Off where the map sits in a page that scrolls. */
+  wheelZoom?: boolean;
 }) {
   const offline = useLoad("offline-map-status", () => api.offlineMap.status());
   const downloaded = offline.data?.installed ? offline.data.downloadedAt ?? "installed" : null;
@@ -34,7 +36,7 @@ export function BaseMap({ children, className, bounds, center = CITY_CENTRE, zoo
       boundsOptions={{ padding: [40, 40], maxZoom: 14 }}
       ref={(m) => { if (m && onReady) onReady(m); }}
       className={cn("strata-map z-0 h-full w-full bg-map-land", className)}
-      scrollWheelZoom={interactive}
+      scrollWheelZoom={wheelZoom}
       dragging={interactive}
       doubleClickZoom={interactive}
       zoomControl={interactive}

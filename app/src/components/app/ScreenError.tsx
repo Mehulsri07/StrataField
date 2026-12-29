@@ -17,7 +17,7 @@ export class ScreenError extends Component<{ children: ReactNode }, { failed: bo
     return (
       <div className="grid max-w-xl gap-3 px-8 pt-10 text-sm">
         <TriangleAlert className="size-6 text-warn" aria-hidden="true" />
-        <h1 className="text-xl font-semibold">This screen could not be shown</h1>
+        <h1 className="text-3xl">This screen could not be shown</h1>
         <p className="text-muted-foreground">Something went wrong while drawing it. Your borewells are safe; nothing was changed. Try again, or open another screen from the menu.</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => this.setState({ failed: false })}>Try again</Button>

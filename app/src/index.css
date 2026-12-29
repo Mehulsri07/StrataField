@@ -2,18 +2,17 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* IBM Plex, bundled with the app so it works offline. Latin subsets only; add Devanagari with Hindi. */
-@import "@fontsource/ibm-plex-sans/latin-400.css";
-@import "@fontsource/ibm-plex-sans/latin-500.css";
-@import "@fontsource/ibm-plex-sans/latin-600.css";
+/* Archivo in every weight and width, bundled with the app so it works offline. */
+@import "@fontsource-variable/archivo/wdth.css";
 
 @custom-variant dark (&:is(.dark *));
 
 /*
  * StrataField design tokens.
- * One white working surface with hairlines, a slightly cooler sidebar, and one teal-blue accent used
- * only for the main action, links and focus. Selected and hovered things are neutral grey, so the
- * only strong colours on a screen are the soil layers and the water. Earth colours are reserved for geology.
+ * "Deep water": a dark water-coloured menu and page header around one white working surface, with very
+ * bold headings. One teal-blue accent for the main action, links and focus; selected and hovered things
+ * are neutral grey, so the only strong colours in the work area are the soil layers and the water.
+ * Earth colours are reserved for geology.
  * shadcn's variables are mapped onto these, so every component follows the same palette.
  */
 :root {
@@ -32,30 +31,27 @@
     --muted-foreground: #5a6774;
     --accent: #edf0f3;              /* hover and selected backgrounds: neutral, not tinted */
     --accent-foreground: #16202a;
-    --destructive: #b3372a;
+    --destructive: #b3261e;
     --border: #e2e6ea;
     --input: #c2cbd3;
     --ring: #0d6883;
     --radius: 0.375rem;
 
-    --sidebar: #f6f7f9;
-    --sidebar-foreground: #46525e;
-    --sidebar-primary: #0d6883;
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #e6eaee;
-    --sidebar-accent-foreground: #16202a;
-    --sidebar-border: #e2e6ea;
-    --sidebar-ring: #0d6883;
+    --deep: #07384a;                /* page headers */
+    --sidebar: #052b39;             /* the menu: a step darker */
+    --gauge: #1273cf;               /* a body of water, with white figures on it */
 
     /* Status (separate from the accent) */
     --ok: #2b7a4f;
     --ok-soft: #dcefe3;
     --warn: #9a6512;
     --warn-soft: #f6ead3;
-    --danger-soft: #f7e0dc;
+    --danger-soft: #fcebe9;
 
     /* Geology and water */
     --water: #1a86e8;               /* water level: brighter than screen pipe, always labelled */
+    --water-ink: #0f62b0;           /* a water level written as a figure */
+    --water-old: #66727d;           /* no recent reading */
     --pipe-plain: #d3d9df;          /* plain pipe: light grey */
     --pipe-screen: #3d5f9e;         /* screen pipe: blue, drawn with slots */
     --pipe-slot: #ffffff;
@@ -82,30 +78,26 @@
     --secondary: #1b242d;
     --secondary-foreground: #e3e9ee;
     --muted: #1b242d;
-    --muted-foreground: #8e9cab;
+    --muted-foreground: #9aa7b5;
     --accent: #222c36;
     --accent-foreground: #e3e9ee;
-    --destructive: #f07a6c;
+    --destructive: #ff9d94;
     --border: #25303a;
     --input: #3a4856;
     --ring: #52b4d0;
 
-    --sidebar: #0e1318;
-    --sidebar-foreground: #a3b0bd;
-    --sidebar-primary: #52b4d0;
-    --sidebar-primary-foreground: #062630;
-    --sidebar-accent: #1c252e;
-    --sidebar-accent-foreground: #e3e9ee;
-    --sidebar-border: #25303a;
-    --sidebar-ring: #52b4d0;
+    --deep: #0a3140;
+    --sidebar: #07202b;
+    --gauge: #1a73c4;
 
     --ok: #5cc38d;
     --ok-soft: #173325;
     --warn: #e2a94d;
     --warn-soft: #3a2c14;
-    --danger-soft: #3d1f1b;
+    --danger-soft: #3a1d1b;
 
     --water: #5fb4ff;
+    --water-ink: #7cc2ff;
     --pipe-plain: #5b6875;
     --pipe-screen: #7f9fd6;
     --pipe-slot: #12181e;
@@ -119,8 +111,31 @@
     --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.25);
 }
 
+/* The menu and page headers, in light and dark: everything inside them is white on deep water. */
+.deep {
+    --background: transparent;
+    --foreground: #ffffff;
+    --muted: rgba(255, 255, 255, 0.12);
+    --muted-foreground: #b5d2dc;
+    --accent: rgba(255, 255, 255, 0.16);
+    --accent-foreground: #ffffff;
+    --primary: #ffffff;
+    --primary-foreground: #07384a;
+    --border: rgba(255, 255, 255, 0.18);
+    --input: rgba(255, 255, 255, 0.42);
+    --ring: #ffffff;
+    --destructive: #ff9d94;
+    --warn: #f0c274;
+    --ok: #7ddba6;
+    color: var(--foreground);
+}
+/* A page header's colour runs the full width of the window, though the page keeps its margins. */
+.deep-band {
+    border-image: conic-gradient(var(--deep) 0 0) fill 0 // 0 100vw;
+}
+
 @theme inline {
-    --font-sans: "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
+    --font-sans: "Archivo Variable", system-ui, "Segoe UI", sans-serif;
     --font-heading: var(--font-sans);
     --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 
@@ -143,13 +158,7 @@
     --color-input: var(--input);
     --color-ring: var(--ring);
     --color-sidebar: var(--sidebar);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-ring: var(--sidebar-ring);
+    --color-gauge: var(--gauge);
 
     --color-ok: var(--ok);
     --color-ok-soft: var(--ok-soft);
@@ -157,6 +166,8 @@
     --color-warn-soft: var(--warn-soft);
     --color-danger-soft: var(--danger-soft);
     --color-water: var(--water);
+    --color-water-ink: var(--water-ink);
+    --color-water-old: var(--water-old);
     --color-pipe-plain: var(--pipe-plain);
     --color-pipe-screen: var(--pipe-screen);
     --color-map-land: var(--map-land);
@@ -188,6 +199,7 @@
         @apply bg-background text-foreground font-sans antialiased;
         font-size: 14px;
         line-height: 1.45;
+        word-spacing: 0.07em; /* Archivo's spaces are narrow */
     }
     ::selection {
         background: color-mix(in oklch, var(--primary) 22%, transparent);
@@ -197,6 +209,15 @@
     h3 {
         letter-spacing: -0.011em;
         text-wrap: balance;
+    }
+    h1,
+    h2 {
+        font-weight: 800;
+        font-stretch: semi-condensed;
+    }
+    h1 {
+        font-weight: 900;
+        letter-spacing: -0.02em;
     }
     /* Depths, IDs and other numbers: the same typeface, with figures that line up in columns. */
     .num,
@@ -253,6 +274,23 @@
     color: var(--primary-foreground);
     font: 600 13px/1 var(--font-sans);
     border: 2px solid var(--card);
+}
+/* Home's map: the water level at a spot, or a grey dot where there is no recent reading. */
+.strata-level {
+    display: grid;
+    place-items: center;
+    height: 28px;
+    border: 1.5px solid #ffffff;
+    border-radius: 4px;
+    font: 700 16px/1 var(--font-sans);
+    box-shadow: 0 1px 3px rgba(16, 24, 32, 0.4);
+}
+.strata-level-old {
+    width: 12px;
+    height: 12px;
+    border: 1.5px solid #ffffff;
+    border-radius: 999px;
+    background: var(--water-old);
 }
 /* SVG stroke attributes cannot use CSS variables; a class can. */
 .strata-pin-selected {

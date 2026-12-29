@@ -10,6 +10,11 @@ for a version is copied into its GitHub release notes, so write it for the peopl
   Rainwater harvesting. A rainwater harvesting tubewell has no pump, so its pump boxes are left out.
 
 ### Changed
+- **A new look.** Bigger, bolder headings, a dark water-coloured menu and page headers, and larger
+  buttons and menu items.
+- **Home is redrawn.** The newest borewells stand side by side with their soil and water, a map
+  shows how deep the water is in each place, and **things to fix** has a button for each one.
+- **Every screen opens at its top**, not where the last one was scrolled to.
 - **A water level below the pump or the borewell no longer stops you saving.** It is shown in red,
   so a slip is easy to spot, and the borewell can be saved as it is.
 - **The PDF report says how many pipes, not how many feet.** In its Pipes table, **Quantity** (of

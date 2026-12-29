@@ -658,7 +658,7 @@ try {
   const home = await page(`
     location.hash = '#/'; await __t.until(() => /Newest borewells/.test(__t.text()), 8000);
     return __t.text();`);
-  check("Home shows the numbers, recently added borewells and the backup panel", /3 borewells across/.test(home) && /Back up now/.test(home) && /Needs attention/.test(home),
+  check("Home shows the numbers, recently added borewells and the backup panel", /3 borewells across/.test(home) && /Back up now/.test(home) && /things? to fix/.test(home),
     home.split("\n").slice(0, 10).join(" | "));
 
   // ── The drawing: a pump lowered to the middle of a layer does not cover the layer's name ──
