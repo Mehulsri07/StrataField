@@ -7,12 +7,12 @@ export function Field({ id, label, hint, error, warning, className, children }: 
   id: string; label: ReactNode; hint?: ReactNode; error?: string; warning?: string; className?: string; children: ReactNode;
 }) {
   return (
-    <div className={cn("grid content-start gap-1.5", className)}>
+    <div className={cn("grid content-start gap-2", className)}>
       <Label htmlFor={id}>{label}</Label>
       {children}
-      {error ? <p id={`${id}-msg`} className="text-xs text-destructive">{error}</p>
-        : warning ? <p id={`${id}-msg`} className="text-xs text-warn">{warning}</p>
-        : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+      {error ? <p id={`${id}-msg`} className="text-base leading-snug font-semibold text-destructive">{error}</p>
+        : warning ? <p id={`${id}-msg`} className="text-base leading-snug font-semibold text-warn">{warning}</p>
+        : hint ? <p className="text-[15px] leading-snug text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }

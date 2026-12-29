@@ -139,7 +139,7 @@ export function Home() {
                   <div className="text-lg leading-snug font-semibold text-balance">{f.title}</div>
                   <div className="mt-0.5 text-[15px] text-muted-foreground">{f.sub}</div>
                 </div>
-                <Button variant="outline" className={BIG} render={<Link to={f.to} aria-label={`${f.action}: ${f.title}`} />}>{f.action}</Button>
+                <Button variant="outline" render={<Link to={f.to} aria-label={`${f.action}: ${f.title}`} />}>{f.action}</Button>
               </li>
             ))}
           </ul>
@@ -148,7 +148,7 @@ export function Home() {
               <div className="text-lg leading-snug font-semibold">{backupOld ? (lastBackup ? `No backup for ${Math.floor(backupAgeDays)} days` : "No backup yet") : "Backed up"}</div>
               <div className="text-[15px] text-muted-foreground">{backupOld ? "Make one now" : lastBackup ? formatWhen(lastBackup.createdAt).replace(/^./, (c) => c.toUpperCase()) : "…"}</div>
             </div>
-            <Button variant="outline" className={BIG} onClick={backUpNow} disabled={backingUp || isPreview}>{backingUp ? "Backing up…" : "Back up now"}</Button>
+            <Button variant="outline" onClick={backUpNow} disabled={backingUp || isPreview}>{backingUp ? "Backing up…" : "Back up now"}</Button>
           </div>
         </Section>
       </div>
@@ -184,14 +184,13 @@ export function Home() {
   );
 }
 
-const BIG = "h-11.5 px-4 text-[15px]";
 
 function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <section className="min-w-0">
       <div className="flex min-h-11.5 flex-wrap items-center gap-x-4 gap-y-2 pb-3.5">
         <h2 className="text-[34px] leading-[1.1]">{title}</h2>
-        {actions && <div className="ml-auto flex flex-wrap items-center gap-2 [&_[data-slot=button]]:h-11.5 [&_[data-slot=button]]:px-4 [&_[data-slot=button]]:text-[15px] [&_[data-slot=select-trigger]]:h-11.5! [&_[data-slot=select-trigger]]:text-[15px]">{actions}</div>}
+        {actions && <div className="ml-auto flex flex-wrap items-center gap-2 [&_[data-slot=select-trigger]]:h-11.5! [&_[data-slot=select-trigger]]:text-[15px]">{actions}</div>}
       </div>
       {children}
     </section>
