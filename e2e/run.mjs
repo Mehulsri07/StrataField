@@ -290,7 +290,7 @@ try {
     await __t.until(() => /Pump lowered to/.test(__t.text()));
     const shown = [...document.querySelectorAll('main dl > div')].filter(d => /^Pump/.test(d.textContent)).map(d => d.textContent).join(' ; ');
     const column = [...document.querySelectorAll('main dl > div')].find(d => /^Column pipe/.test(d.textContent))?.textContent ?? '';
-    const marks = [...document.querySelectorAll('main svg text')].map(t => t.textContent.trim()).filter(t => /^[0-9]+$/.test(t)).join(',');
+    const marks = [...new Set([...document.querySelectorAll('main button[aria-label$="Show details"]')].flatMap(b => b.innerText.match(/([0-9]+) to ([0-9]+)/)?.slice(1) ?? []))].join(',');
     return { id, bwid, gapText, searched, place, dryWarning, dryRed, drySaves, rain, shown, column, marks, nagging, named, led, added, fitted: [r.borewell.pumpPhase, r.borewell.columnPipeDia, r.borewell.columnPipeMaterial].join(' | '), pump: [r.borewell.pumpType, r.borewell.pumpMake, r.borewell.pumpModel, r.borewell.pumpHp, r.borewell.pumpLowering].join(' | '), ready: ready.split('\\n')[0], draftCleared: !localStorage.getItem('strata-new-borewell-draft'), source: r.borewell.locationSource,
       meta: [r.borewell.ownerName, r.borewell.project, r.borewell.area, r.borewell.totalDepth, r.borewell.waterLevel, r.borewell.drillingMethod].join(' | '),
       strata: r.strata.map(l => (l.materialId ?? l.material) + ' ' + l.startDepth + '-' + l.endDepth).join('; '), pipes: r.pipes.map(p => p.pipeType + ' ' + p.startDepth + '-' + p.endDepth).join(', ') };`);
