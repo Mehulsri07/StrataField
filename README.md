@@ -23,7 +23,7 @@
   <a href="SECURITY.md">Security</a>
 </p>
 
-![StrataField's Home screen: water level over the years, the newest borewells and what needs attention](docs/manual/shots/home.jpg)
+![StrataField's Home screen: the newest borewells, a map of the water levels and what there is to fix](docs/manual/shots/home.jpg)
 
 ## Overview
 

@@ -11,15 +11,22 @@ export function Page({ children, className }: { children: ReactNode; className?:
   return <div className={cn("grid max-w-[1320px] gap-7 px-8 pt-7 pb-12", isPhone && "grid-cols-[minmax(0,1fr)] gap-5 px-4 pt-4 pb-6", className)}>{children}</div>;
 }
 
-export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+/** The dark band every screen on the computer starts with; `children` go under the title, still in the band. */
+export function PageHeader({ title, sub, actions, children }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end gap-4">
-      <div className="min-w-0 flex-1 basis-72">
-        <h1 className="text-xl leading-tight font-semibold">{title}</h1>
-        {sub && <p className="mt-1 text-[13px] text-muted-foreground">{sub}</p>}
+    <header className={cn(!isPhone && "deep deep-band -mt-7 mb-3 pt-9 pb-8")}>
+      <div className="flex flex-wrap items-start gap-x-8 gap-y-5">
+        <div className={cn("min-w-0 flex-1", isPhone ? "basis-72" : "basis-[420px]")}>
+          {/* A title made of a borewell's ID and owner can be long, so it is set smaller than a plain one. */}
+          <h1 className={cn("wrap-break-word", isPhone ? "text-[28px] leading-tight" : typeof title === "string" ? "text-[clamp(44px,5.4vw,76px)] leading-[0.98]" : "text-[clamp(34px,3.4vw,48px)] leading-[1.05]")}>{title}</h1>
+          {sub && <p className={cn("text-muted-foreground", isPhone ? "mt-1 text-sm" : "mt-3 max-w-[70ch] text-lg leading-snug")}>{sub}</p>}
+        </div>
+        {actions && (
+          <div className={cn("flex flex-wrap items-center gap-2.5", isPhone ? "ml-auto" : "pt-2 [&_[data-slot=button]]:h-11.5 [&_[data-slot=button]]:min-w-11.5 [&_[data-slot=button]]:px-4 [&_[data-slot=button]]:text-[15px] [&_[data-slot=select-trigger]]:h-11.5! [&_[data-slot=select-trigger]]:text-[15px]")}>{actions}</div>
+        )}
       </div>
-      {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
-    </div>
+      {children}
+    </header>
   );
 }
 
@@ -35,8 +42,8 @@ export function Panel({ title, actions, children, className, bodyClassName, fram
   return (
     <section className={cn("min-w-0", className)}>
       {(title || actions) && (
-        <div className={cn("flex h-11 items-center gap-2.5", !framed && "border-b border-border")}>
-          {title && <h2 className="text-[15px] font-semibold">{title}</h2>}
+        <div className={cn("flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1 pb-2", !framed && "border-b border-border")}>
+          {title && <h2 className="text-[22px] leading-tight">{title}</h2>}
           {actions && <div className="ml-auto flex gap-2">{actions}</div>}
         </div>
       )}

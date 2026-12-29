@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "@/lib/theme";
 import { BookOpen, CircleAlert, Moon, Search, Sun } from "lucide-react";
@@ -31,6 +31,10 @@ export function AppShell() {
   const onHome = pathname === "/";
   const navigate = useNavigate();
 
+  // Each screen starts at its top, not where the last one was scrolled to.
+  const main = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { main.current?.scrollTo(0, 0); }, [pathname]); // braces: newer browsers return a promise here
+
   // Ctrl+K opens the borewell search from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -55,7 +59,7 @@ export function AppShell() {
     return (
       <div className="grid h-full grid-rows-[minmax(0,1fr)_auto]">
         <PatternDefs />
-        <main className="min-h-0 min-w-0 overflow-auto pt-[env(safe-area-inset-top)]">
+        <main ref={main} className="min-h-0 min-w-0 overflow-auto pt-[env(safe-area-inset-top)]">
           {startup?.error ? (
             <CannotOpen message={startup.error} folder={startup.dataFolder} />
           ) : (
@@ -71,7 +75,7 @@ export function AppShell() {
     <div className="grid h-full grid-cols-[224px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
       <PatternDefs />
       <Sidebar summary={summary} />
-      <main className="min-h-0 min-w-0 overflow-auto [scrollbar-gutter:stable]">
+      <main ref={main} className="min-h-0 min-w-0 overflow-auto [scrollbar-gutter:stable]">
         {startup?.error ? (
           <CannotOpen message={startup.error} folder={startup.dataFolder} />
         ) : (
@@ -92,7 +96,7 @@ export function AppShell() {
 export function BrandMark({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 1024 1024" aria-hidden="true" className="shrink-0">
-      <rect x="32" y="32" width="960" height="960" rx="212" fill="#F2F0E1" stroke="var(--sidebar-border)" strokeWidth="24" />
+      <rect x="32" y="32" width="960" height="960" rx="212" fill="#F2F0E1" />
       <g transform="translate(512 520) scale(1.16) translate(-512 -520)" strokeLinejoin="round">
         <path d="M206 410L512 270L818 410L512 550Z" fill="#5C6670" />
         <path d="M206 410L512 550L818 410V445Q654 540 512 585Q370 540 206 445Z" fill="#56706B" />
@@ -114,21 +118,21 @@ function Sidebar({ summary }: { summary: Summary | null }) {
   const dark = resolvedTheme === "dark";
   const groups = ["records", "data", "app"] as const;
   return (
-    <aside className="row-span-2 flex flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 pt-4 pb-3">
+    <aside className="deep row-span-2 flex min-h-0 flex-col gap-4 bg-sidebar px-3 pt-4 pb-3">
       <div className="flex items-center gap-2.5 px-1.5">
         <BrandMark />
-        <span className="text-[15px] font-semibold text-foreground">{text.app.name}</span>
+        <span className="text-[21px] leading-tight font-extrabold font-stretch-semi-condensed">{text.app.name}</span>
       </div>
       <button
         type="button"
         onClick={() => navigate("/borewells?focus=search")}
-        className="flex items-center gap-2 rounded-md border border-sidebar-border bg-background px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:border-input hover:text-foreground"
+        className="flex min-h-10.5 shrink-0 items-center gap-2 rounded-md border border-input px-2.5 text-left text-sm text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
       >
         <Search className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="truncate">{text.topbar.jumpTo}</span>
-        <kbd className="ml-auto text-[11px]">{text.topbar.jumpShortcut}</kbd>
+        <kbd className="ml-auto font-sans text-xs">{text.topbar.jumpShortcut}</kbd>
       </button>
-      <nav aria-label="Main" className="flex flex-col gap-4">
+      <nav aria-label="Main" className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1">
         {groups.map((g) => (
           <div key={g} className="flex flex-col gap-px">
             {NAV.filter((n) => n.group === g).map((n) => (
@@ -138,15 +142,15 @@ function Sidebar({ summary }: { summary: Summary | null }) {
                 end={n.to === "/"}
                 className={({ isActive }) =>
                   cn(
-                    "group flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-sidebar-foreground transition-colors",
-                    "hover:bg-sidebar-accent hover:text-foreground",
-                    isActive && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                    "flex min-h-10.5 items-center gap-2.5 rounded-md px-2.5 text-[15px] font-medium text-muted-foreground transition-colors",
+                    "hover:bg-muted hover:text-foreground",
+                    isActive && "bg-accent font-semibold text-foreground",
                   )
                 }
               >
-                <n.icon className="size-4 shrink-0 text-muted-foreground group-aria-[current=page]:text-primary" aria-hidden="true" />
+                <n.icon className="size-4.5 shrink-0" aria-hidden="true" />
                 <span>{n.label}</span>
-                {n.showCount && summary && <span className="num ml-auto text-xs text-muted-foreground">{summary.borewells}</span>}
+                {n.showCount && summary && <span className="num ml-auto text-sm">{summary.borewells}</span>}
               </NavLink>
             ))}
           </div>
@@ -182,7 +186,7 @@ function Sidebar({ summary }: { summary: Summary | null }) {
 /** The phone's navigation: four large buttons along the bottom edge. */
 function BottomBar() {
   return (
-    <nav aria-label="Main" className="grid grid-cols-4 border-t border-border bg-sidebar pb-[max(env(safe-area-inset-bottom),16px)]">
+    <nav aria-label="Main" className="grid grid-cols-4 border-t border-border bg-secondary pb-[max(env(safe-area-inset-bottom),16px)]">
       {PHONE_NAV.map((n) => (
         <NavLink
           key={n.to}
@@ -231,7 +235,7 @@ function StatusBar({ summary, failed }: { summary: Summary | null; failed: boole
 function CannotOpen({ message, folder }: { message: string; folder: string }) {
   return (
     <div className="mx-auto grid max-w-xl gap-3 p-10">
-      <h1 className="text-xl font-semibold">{text.startup.cannotOpenTitle}</h1>
+      <h1 className="text-3xl">{text.startup.cannotOpenTitle}</h1>
       <p>{message}</p>
       {folder && <p className="text-sm text-muted-foreground">Data folder: <span className="num">{folder}</span></p>}
     </div>

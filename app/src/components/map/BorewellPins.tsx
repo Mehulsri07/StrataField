@@ -3,31 +3,38 @@ import { CircleMarker, Marker, Popup, Tooltip, useMap, useMapEvents } from "reac
 import L from "leaflet";
 import Supercluster from "supercluster";
 import type { Borewell } from "@strata/core";
-import { isRecentWater, recentCutoff, waterColour } from "@strata/core";
+import { isRecentWater, median, recentCutoff, waterColour } from "@strata/core";
 import { useWaterYears } from "@/lib/hooks";
 import { waterWithDate } from "@/lib/format";
 
 /** Up to this zoom, clicking a group zooms in to separate it; a group that needs more is at one spot. */
 const SEPARATES_BY = 17;
 
-type Props = { borewells: Borewell[]; selectedId?: string | null; onSelect?: (b: Borewell) => void; faint?: boolean };
+type Props = { borewells: Borewell[]; selectedId?: string | null; onSelect?: (b: Borewell) => void; faint?: boolean;
+  /** Write the water level on each pin, and the typical one on a group, in place of the count. */
+  levels?: boolean };
+
+const levelIcon = (water: number | null) => {
+  if (water == null) return L.divIcon({ className: "", html: '<div class="strata-level-old"></div>', iconSize: [12, 12] });
+  return L.divIcon({ className: "", html: `<div class="strata-level" style="background:rgb(${waterColour(water)});color:${water >= 85 ? "#fff" : "#0b1f2b"}">${Math.round(water)}</div>`, iconSize: [40, 28] });
+};
 
 /**
  * One pin per borewell, coloured by its water level (grey when the level is years old). Pins close
  * together are grouped into a count bubble; clicking a bubble zooms in to separate them, or lists
  * the borewells when they are at the same spot and no zoom would.
  */
-export function BorewellPins({ borewells, selectedId, onSelect, faint }: Props) {
+export function BorewellPins({ borewells, selectedId, onSelect, faint, levels }: Props) {
   const map = useMap();
   const [view, setView] = useState(() => ({ zoom: map.getZoom(), bounds: map.getBounds() }));
   useMapEvents({ moveend: () => setView({ zoom: map.getZoom(), bounds: map.getBounds() }) });
 
   const located = useMemo(() => borewells.filter((b) => b.latitude != null && b.longitude != null), [borewells]);
   const index = useMemo(() => {
-    const s = new Supercluster<{ id: string }>({ radius: 44, maxZoom: 20 });
+    const s = new Supercluster<{ id: string }>({ radius: levels ? 76 : 44, maxZoom: 20 });
     s.load(located.map((b) => ({ type: "Feature", properties: { id: b.id }, geometry: { type: "Point", coordinates: [b.longitude!, b.latitude!] } })));
     return s;
-  }, [located]);
+  }, [located, levels]);
   const byId = useMemo(() => new Map(located.map((b) => [b.id, b])), [located]);
   const [years] = useWaterYears();
   const cutoff = useMemo(() => recentCutoff(located, years), [located, years]);
@@ -44,11 +51,12 @@ export function BorewellPins({ borewells, selectedId, onSelect, faint }: Props) 
         if ("cluster" in c.properties && c.properties.cluster) {
           const count = c.properties.point_count;
           const size = count < 10 ? 34 : count < 50 ? 40 : 48;
+          const water = levels ? median(index.getLeaves(c.id as number, Infinity).map((p) => byId.get(p.properties.id)!).filter((b) => isRecentWater(b, cutoff)).map((b) => b.waterLevel!)) : null;
           return (
             <Marker
               key={`c${c.id}`}
               position={[lat, lon]}
-              icon={L.divIcon({ className: "", html: `<div class="strata-cluster" style="width:${size}px;height:${size}px">${count}</div>`, iconSize: [size, size] })}
+              icon={levels ? levelIcon(water) : L.divIcon({ className: "", html: `<div class="strata-cluster" style="width:${size}px;height:${size}px">${count}</div>`, iconSize: [size, size] })}
               eventHandlers={{
                 click: () => {
                   const zoom = index.getClusterExpansionZoom(c.id as number);
@@ -57,11 +65,23 @@ export function BorewellPins({ borewells, selectedId, onSelect, faint }: Props) 
                 },
               }}
               keyboard
-              title={`${count} borewells here. Click to see them.`}
+              title={`${count} borewells here${water != null ? `, water typically ${water} ft` : ""}. Click to see them.`}
             />
           );
         }
         const bw = byId.get((c.properties as { id: string }).id)!;
+        if (levels) {
+          return (
+            <Marker
+              key={bw.id}
+              position={[lat, lon]}
+              icon={levelIcon(isRecentWater(bw, cutoff) ? bw.waterLevel! : null)}
+              eventHandlers={{ click: () => onSelect?.(bw) }}
+              keyboard
+              title={`${bw.borewellId}${bw.waterLevel != null ? ` · water ${waterWithDate(bw.waterLevel, bw.waterLevelOn)}` : ""}`}
+            />
+          );
+        }
         const selected = bw.id === selectedId;
         const recent = isRecentWater(bw, cutoff);
         const [r, g, bl] = recent ? waterColour(bw.waterLevel!) : [150, 160, 170];
