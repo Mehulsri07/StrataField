@@ -43,7 +43,7 @@ installer run once by hand; after that, updates are automatic.)
 ## On the phone
 
 1. On the phone, open the project's GitHub Releases page and download **StrataField_x.y.z.apk**
-   (Android 8 or later).
+   (a 64-bit phone with Android 8 or later).
 2. Open the downloaded file. If the phone says it may not install apps from there, choose
    **Settings**, allow it, and go back.
 3. Choose **Install**. If Google Play Protect wants to scan the app first, choose **Scan app**, then
