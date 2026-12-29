@@ -141,7 +141,7 @@ try {
   const zones = await page(`
     const mk = (code, project) => __t.invoke('borewell_create', { input: { borewellId: code, ownerName: 'Zone test', project, city: 'Lucknow', date: '2026-09-01' } });
     const a = await mk('ZONE-A', 'Zone Nine'), b = await mk('ZONE-B', 'Zone 9 typo');
-    location.hash = '#/'; await __t.wait(300); location.hash = '#/settings';
+    location.hash = '#/'; await __t.wait(300); location.hash = '#/settings#zones';
     const row = (name) => [...document.querySelectorAll('main li')].find(li => li.innerText.startsWith(name));
     const rename = async (from, to) => {
       (await __t.until(() => row(from))).querySelector('button').click();
@@ -509,15 +509,16 @@ try {
     return window.__pdf ? { head: String.fromCharCode(...window.__pdf.subarray(0, 5)), size: window.__pdf.length } : { head: 'not built: ' + [...document.querySelectorAll('[data-sonner-toast]')].map(t => t.innerText).join(' | '), size: 0 };`);
   check("The PDF report of a borewell is built, with its drawing", report.head === "%PDF-" && report.size > 15000, `${report.head} ${report.size} bytes`);
 
-  // ── Two logs on one sheet, edited in the table, then given a location one after another ──
+  // ── Two logs on one sheet, edited, then given a location one after another ──
   const batch = await page(`
     window.__STRATA_TEST_CHOOSE__ = () => ['${f.twoLogs}'];
     location.hash = '#/'; await __t.wait(300); location.hash = '#/import'; await __t.wait(800);
     __t.btn('Choose Excel files').click();
-    await __t.until(() => document.querySelectorAll('main tbody tr').length === 2, 15000);
-    const rows = [...document.querySelectorAll('main tbody tr')].map(r => r.querySelector('td:nth-child(2)').innerText.replace(/\\n/g, ' / '));
-    __t.type(document.querySelector('[aria-label="A zone for every file"]'), 'Zone Batch'); await __t.wait(150); __t.btn('Use for all').click(); await __t.wait(200);
-    __t.type(document.querySelector('[aria-label="Owner for Two wells.xlsx (log 2)"]'), 'Second Owner'); await __t.wait(200);
+    await __t.until(() => document.querySelectorAll('main [aria-label="Files"] li').length === 2, 15000);
+    const rows = [...document.querySelectorAll('main [aria-label="Files"] li button')].map(b => b.title);
+    __t.type(document.querySelector('#i-zone-all'), 'Zone Batch'); await __t.wait(150); __t.btn('Use for all').click(); await __t.wait(200);
+    document.querySelectorAll('main [aria-label="Files"] li button')[1].click(); await __t.until(() => document.querySelector('#i-id').value === 'Two wells 2');
+    __t.type(document.querySelector('#i-owner'), 'Second Owner'); await __t.wait(200);
     (await __t.until(() => [...document.querySelectorAll('main button')].find(b => /^Import 2 borewells/.test(b.innerText) && !b.disabled), 8000)).click();
     await __t.until(() => /See all borewells/.test(__t.text()), 15000);
     delete window.__STRATA_TEST_CHOOSE__;
@@ -545,7 +546,7 @@ try {
     for (const i of after) { await __t.invoke('borewell_delete', { id: i.borewell.id }); await __t.invoke('borewell_delete_permanently', { id: i.borewell.id }); }
     return { rows, saved, firstUp, prefilled, placed };`);
   check("A sheet with two logs gives two rows on the Import screen", batch.rows.length === 2 && /^Two wells.xlsx/.test(batch.rows[0]) && /\(log 2\)/.test(batch.rows[1]), batch.rows.join(" ; "));
-  check("Details edited in the Import table, a zone for every file and a soil's note are saved", batch.saved.join(" ; ") === "Two wells | North Gate | Zone Batch | 40,120 Good,150 ; Two wells 2 | Second Owner | Zone Batch | 60,180,220", batch.saved.join(" ; "));
+  check("Details edited on Import, a zone for every file and a soil's note are saved", batch.saved.join(" ; ") === "Two wells | North Gate | Zone Batch | 40,120 Good,150 ; Two wells 2 | Second Owner | Zone Batch | 60,180,220", batch.saved.join(" ; "));
   check("Add locations goes through the borewells without one: skip, choose one, click the map", batch.firstUp && /Station Road/.test(batch.prefilled) && batch.placed === "map | true | true", `${batch.firstUp} / ${batch.prefilled} / ${batch.placed}`);
 
   // ── History ────────────────────────────────────────────────────────────
@@ -562,7 +563,7 @@ try {
     __t.btn('Move to Recycle bin', dlg).click();
     await __t.until(() => [...document.querySelectorAll('main div')].some(d => d.innerText?.startsWith('This borewell is in the Recycle bin')), 8000);
     location.hash = '#/recycle-bin';
-    const row = await __t.until(() => [...document.querySelectorAll('main tbody tr')].find(r => r.innerText.includes('${manual.id}')));
+    const row = await __t.until(() => [...document.querySelectorAll('main li')].find(r => r.innerText.includes('${manual.id}')));
     __t.btn('Restore', row).click();
     await __t.until(async () => (await __t.invoke('borewells_search', { filters: {} })).some(i => i.borewell.id === '${manual.bwid}'), 8000);
     return true;`);
@@ -603,7 +604,7 @@ try {
   const purged = await page(`
     await __t.invoke('borewell_delete', { id: '${manual.bwid}' });
     location.hash = '#/borewells'; await __t.wait(200); location.hash = '#/recycle-bin';
-    const row = await __t.until(() => [...document.querySelectorAll('main tbody tr')].find(r => r.innerText.includes('${manual.id}')));
+    const row = await __t.until(() => [...document.querySelectorAll('main li')].find(r => r.innerText.includes('${manual.id}')));
     __t.btn('Delete for good', row).click();
     const dlg = await __t.until(() => document.querySelector('[role="dialog"]'));
     __t.btn('Delete for good', dlg).click();
@@ -614,7 +615,7 @@ try {
   const restored = await page(`
     location.hash = '#/settings'; await __t.until(() => /Soil types/.test(__t.text()), 8000);
     const manualBackup = (await __t.invoke('backups_list')).find(b => b.kind === 'manual');
-    const row = await __t.until(() => [...document.querySelectorAll('main tbody tr')].find(r => r.innerText.includes(manualBackup.label)));
+    const row = await __t.until(() => [...document.querySelectorAll('main li')].find(r => r.innerText.includes(manualBackup.label)));
     __t.btn('Restore', row).click();
     const dlg = await __t.until(() => document.querySelector('[role="dialog"]'));
     __t.btn('Restore backup', dlg).click();
@@ -677,8 +678,8 @@ try {
     const open = async () => {
       location.hash = '#/'; await __t.wait(400); location.hash = '#/import'; await __t.wait(800);
       __t.btn('Choose Excel files').click();
-      await __t.until(() => document.querySelectorAll('main tbody tr').length === 2, 15000);
-      return [...document.querySelectorAll('main tbody tr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim());
+      await __t.until(() => document.querySelectorAll('main [aria-label="Files"] li').length === 2, 15000);
+      return [...document.querySelectorAll('main [aria-label="Files"] li')].map(r => r.innerText.replace(/\\s+/g, ' ').trim());
     };
     const rows = await open();
     const at = document.querySelector('#i-location').value;
@@ -702,23 +703,24 @@ try {
 
   // ── Borewells the phone sent over Wi-Fi: listed by themselves, removed only after asking ──
   f.arrive();
-  await page(`location.hash = '#/'; await __t.wait(400); location.hash = '#/import'; await __t.until(() => document.querySelector('[aria-label="Owner for WIFI-1"]'), 15000); return true`);
+  await page(`location.hash = '#/'; await __t.wait(400); location.hash = '#/import'; await __t.until(() => document.querySelector('main button[title="WIFI-1"]'), 15000); document.querySelector('main button[title="WIFI-1"]').click(); await __t.until(() => document.querySelector('#i-id')?.value === 'WIFI-1'); return true`);
   // Corrected on the phone and sent again while the screen is open: the old version must not be imported.
   f.arrive("Corrected Owner");
   const owner = await page(`
     await window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'from-phone', payload: null });
-    const box = () => document.querySelector('[aria-label="Owner for WIFI-1"]').value;
+    const box = () => document.querySelector('#i-owner').value;
     await __t.until(() => box() === 'Corrected Owner', 8000).catch(() => {});
-    return { owner: box(), rows: document.querySelectorAll('main tbody tr').length };`);
+    return { owner: box(), rows: document.querySelectorAll('main [aria-label="Files"] li').length };`);
   check("A borewell sent again after a correction replaces its row on Import", owner.owner === "Corrected Owner" && owner.rows === 2, JSON.stringify(owner));
   const wifi = await page(`
-    const names = () => [...document.querySelectorAll('main tbody tr')].map(r => r.querySelector('td:nth-child(2) span').innerText).sort().join();
+    const names = () => [...document.querySelectorAll('main [aria-label="Files"] li button')].map(b => b.title).sort().join();
     const open = async () => { location.hash = '#/'; await __t.wait(400); location.hash = '#/import'; await __t.wait(1500); };
     await open();
     await __t.until(() => names() === 'WIFI-1,WIFI-2', 15000);
     const title = /From the phone \\(2\\)/.test(__t.text());
     const remove = async (answer) => {
-      document.querySelector('[aria-label="Remove WIFI-2 from the list"]').click();
+      document.querySelector('main button[title="WIFI-2"]').click();
+      (await __t.until(() => document.querySelector('[aria-label="Remove WIFI-2 from the list"]'))).click();
       const box = await __t.until(() => document.querySelector('[role="dialog"]'));
       const asked = box.innerText; await __t.wait(300); __t.btn(answer, box).click(); await __t.wait(800);
       return asked;

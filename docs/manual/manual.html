@@ -122,15 +122,16 @@
 
 <h1>3. Bring in Excel drilling logs</h1>
 <p class="lead">Choose <b class="ui">Import Excel</b>, then <b class="ui">Choose Excel files</b>. You can choose many files at once. Nothing is saved until you press Import.</p>
-<figure><img src="shots/import-review.jpg" alt="Import Excel, checking a file"><figcaption>Every file is a row in the table. Under it are the details and drawing of the row you clicked.</figcaption></figure>
-<p>In the table you can type each borewell's <b>ID</b>, <b>owner</b>, <b>zone</b> and <b>location</b> straight into its row, so many files can be checked in one go. To give every file the same zone, type it in <b>A zone for every file</b> and click <b class="ui">Use for all</b>. Click a file's name to see its depths, pump and drawing underneath.</p>
-<p>A sheet with two logs, one under the other, gives two rows, the second marked <b>(log 2)</b>. If the second has the same layers as the first, or no site of its own, it is the same borewell drawn again: it is listed as <b>Same as the first log</b> and left unticked. A word such as "Good" written beside a soil is kept as that layer's note.</p>
+<figure><img src="shots/import-review.jpg" alt="Import Excel, checking a file"><figcaption>The files are listed on the left. Beside them are the details and drawing of the one you clicked.</figcaption></figure>
+<p>Click a file in the list to see its details, and correct any that are wrong. The drawing changes as you type. To give every file the same zone, type it in <b>One zone for every file</b> and click <b class="ui">Use for all</b>.</p>
+<p>A sheet with two logs, one under the other, is listed twice, the second marked <b>(log 2)</b>. If the second has the same layers as the first, or no site of its own, it is the same borewell drawn again: it is listed as <b>Same as the first log</b> and left unticked. A word such as "Good" written beside a soil is kept as that layer's note.</p>
 <p>StrataField reads the soil layers, the plain pipe and screens, the site name, address, date, hole and pipe sizes and the water level. Rows of the same soil are joined into one layer. Logs in metres are converted to feet.</p>
 <p>Under its name, each file says:</p>
 <table>
   <tr><th style="width:38mm">It says</th><th>What it means</th></tr>
   <tr><td><b>Ready</b></td><td>Everything was found. Have a quick look and import.</td></tr>
   <tr><td><b>Needs a look</b></td><td>It can be imported, but something is noted: no water level in the file, depths converted from metres, a second log on the same sheet. Read the notes; type in anything missing if you know it.</td></tr>
+  <tr><td><b>ID already used</b></td><td>Another borewell has the same ID. Type a different one, or untick the file if it is already in StrataField.</td></tr>
   <tr><td><b>Check the columns</b></td><td>The file is laid out differently, so StrataField guessed where things are. It is left out until you have checked the guess and clicked <b class="ui">These columns are right, import this file</b>. See below.</td></tr>
   <tr><td><b>Cannot be read</b></td><td>The file could not be opened. Add the borewell by hand and attach the file to it.</td></tr>
 </table>
@@ -191,7 +192,7 @@
 <p>Water levels measured years apart cannot be compared, because the water moves. The box at the top (<b>Readings from the last 3 years</b>) chooses which readings the colours use: the last year, 3 years, 5 years, or all of them. Borewells with older readings stay on the map as grey dots. The same choice is used on Home.</p>
 <h2>Several borewells at the same spot</h2>
 <figure><img src="shots/map-same-spot.jpg" alt="Borewells at one spot"><figcaption>When borewells are at the same place, clicking the number lists them, newest first. Click one to open it.</figcaption></figure>
-<div class="tip"><p><b>Without internet.</b> The numbers and water colours always work. To see streets as well, download the Lucknow map once: <b>Settings &amp; backup → Map without internet</b>.</p></div>
+<div class="tip"><p><b>Without internet.</b> The numbers and water colours always work. To see streets as well, download the Lucknow map once: <b>Settings &amp; backup → Map &amp; app</b>.</p></div>
 
 <h1>8. Cross-sections</h1>
 <p class="lead">A cross-section shows the soil layers underground along a line, as if the ground were cut open.</p>
@@ -211,16 +212,16 @@
   <li><b>PDF report:</b> one page per borewell, with its details, a strata drawing with each layer named on it, the layers, pipes and water readings. A report of up to 20 borewells also has a small street map of each one (needs internet) and a list of the nearest borewells. It ends with lines for the client and the driller to sign. The Drinking Water Organisation logo and address are printed across the top; to change the wording or leave the logo off, use <b>Settings &amp; backup → Report letterhead</b>. Good for printing and for giving to the owner.</li>
   <li><b>Excel workbook:</b> one file with sheets for borewells, soil layers, pipes and water readings.</li>
 </ul>
-<p>Choose <b>All borewells</b>, <b>One zone</b>, or <b>Choose borewells</b> and tick the ones you want. Click the Save button and choose where to put the file. For a single borewell, <b class="ui">Make PDF report</b> on its own page is quicker.</p>
+<p>Choose <b>All of them</b>, <b>One zone</b>, or <b>I choose</b> and tick the ones you want. A preview of the first page is on the right. Click the Save button and choose where to put the file. For a single borewell, <b class="ui">Make PDF report</b> on its own page is quicker.</p>
 
 <h1>10. Backups</h1>
 <p class="lead">StrataField makes a backup by itself every day and keeps the last 10. You do not have to do anything.</p>
-<figure><img src="shots/settings-backups.jpg" alt="Backups in Settings"><figcaption>Settings &amp; backup. The top of the screen is all about backups.</figcaption></figure>
+<figure><img src="shots/settings-backups.jpg" alt="Backups in Settings"><figcaption>Settings &amp; backup opens on its Backups tab.</figcaption></figure>
 <ul>
   <li><b class="ui">Back up now</b> makes one straight away, for example before a big import.</li>
   <li><b class="ui">Restore</b> puts everything back to how it was when that backup was made. A copy of how things are now is saved first, so a restore can itself be undone.</li>
 </ul>
-<div class="warn"><p><b>Set up a second copy.</b> Backups on this computer are lost if the computer breaks or is stolen. Under <b>A second copy of your backups</b>, choose a folder on a USB drive, or one that OneDrive or Google Drive keeps in the cloud. Every backup is then copied there too. Home tells you if the copies stop, for example when the USB drive is not plugged in.</p></div>
+<div class="warn"><p><b>Set up a second copy.</b> Backups on this computer are lost if the computer breaks or is stolen. Under <b>A second copy</b>, choose a folder on a USB drive, or one that OneDrive or Google Drive keeps in the cloud. Every backup is then copied there too. Home tells you if the copies stop, for example when the USB drive is not plugged in.</p></div>
 <p>To move to a new computer: install StrataField there, copy a backup file across, and use <b class="ui">Restore from a file…</b>.</p>
 
 <h1>11. Zones and soil types</h1>
@@ -228,20 +229,20 @@
 <ul>
   <li><b>Rename a zone</b> to fix its spelling: click <b class="ui">Rename</b>, type, <b class="ui">Save</b>.</li>
   <li><b>Merge two zones</b> that are the same place: rename one to the other's name. StrataField asks first, then moves all its borewells across.</li>
-  <li><b>Soil names not recognised</b> lists names from Excel files that match no soil type. Choose what each one means and every layer with that name is fixed together.</li>
-  <li><b>Soil types</b> is the list you choose from for a layer. Add your own with <b class="ui">Add soil type</b>; change the colour or pattern of any with the pencil.</li>
+  <li><b>Soil names not recognised</b>, on the <b>Soil types</b> tab, lists names from Excel files that match no soil type. Choose what each one means and every layer with that name is fixed together.</li>
+  <li><b>Soil types</b> is the list you choose from for a layer. Add your own with <b class="ui">Add soil type</b>; click any of them to change its colour or pattern.</li>
 </ul>
 
 <h1>12. See what changed, and undo a delete</h1>
-<figure><img src="shots/activity.jpg" alt="The Activity screen"><figcaption>Activity lists every change, newest first. Type in the box to find a borewell or a file name.</figcaption></figure>
+<figure><img src="shots/activity.jpg" alt="The Activity screen"><figcaption>Activity lists every change, newest first. Type in the box to find a borewell or a file name, or choose a tab to see only what was added, changed or deleted.</figcaption></figure>
 <p><b>Activity</b> is the place to look after a batch of imports: each file's notes are there, and <b>Open borewell</b> takes you to it. Each borewell's own <b>History</b> tab shows the same for just that borewell.</p>
 <h2>The Recycle bin</h2>
 <figure><img src="shots/recycle-bin.jpg" alt="The Recycle bin"><figcaption>Deleted borewells wait here.</figcaption></figure>
 <p>Deleting a borewell moves it to the <b>Recycle bin</b>. It no longer shows in lists or on the map, but nothing is lost. <b class="ui">Restore</b> puts it back. <b class="ui">Delete for good</b> removes it and its photos and files; that cannot be undone except by restoring a backup.</p>
 
 <h1>13. Updates</h1>
-<p>When a newer version is ready, StrataField says so at the top of the screen. Click <b class="ui">Install and restart</b>. It takes about a minute: StrataField closes, updates and opens again. Your data is not touched. You can also check at any time under <b>Settings &amp; backup → About → Check for updates</b>.</p>
-<figure><img src="shots/settings-about.jpg" alt="About, in Settings"><figcaption>Settings &amp; backup → About: the version, where your data is kept, and the help buttons.</figcaption></figure>
+<p>When a newer version is ready, StrataField says so at the top of the screen. Click <b class="ui">Install and restart</b>. It takes about a minute: StrataField closes, updates and opens again. Your data is not touched. You can also check at any time under <b>Settings &amp; backup → Map &amp; app → Check for updates</b>.</p>
+<figure><img src="shots/settings-about.jpg" alt="About, in Settings"><figcaption>Settings &amp; backup → Map &amp; app: the version, where your data is kept, and the help buttons.</figcaption></figure>
 
 <h1>14. If something goes wrong</h1>
 <table>
@@ -255,7 +256,7 @@
   <tr><td>"StrataField could not open your data"</td><td>Do not delete anything. Send the details below to whoever helps you with StrataField.</td></tr>
 </table>
 <h2>Asking for help</h2>
-<p>Go to <b>Settings &amp; backup → About</b>.</p>
+<p>Go to <b>Settings &amp; backup → Map &amp; app</b>.</p>
 <ul>
   <li><b class="ui">Copy details for support</b> shows the versions, how much data there is, the state of backups and recent errors. Click <b>Copy</b> and paste it into an email or message. It contains no borewell details, and nothing is sent unless you send it.</li>
   <li><b class="ui">Open the error log</b> opens the full list of problems recorded on this computer.</li>

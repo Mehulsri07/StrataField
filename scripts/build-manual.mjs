@@ -160,11 +160,11 @@ async function takeShots() {
 
     // Import Excel: a log in the usual layout, then one that needs its columns checked.
     await page(`window.__STRATA_TEST_CHOOSE__ = () => [${JSON.stringify(logs.standard)}]; location.hash = '#/import'; await __t.wait(900);
-      __t.btn('Choose Excel files').click(); await __t.until(() => /What will be imported/.test(__t.text()), 15000); return true;`);
+      __t.btn('Choose Excel files').click(); await __t.until(() => document.querySelector('#i-owner'), 15000); return true;`);
     await shot("import-review");
     await page(`window.__STRATA_TEST_CHOOSE__ = () => [${JSON.stringify(logs.other)}]; __t.btn('Add more files').click();
-      await __t.until(() => document.querySelectorAll('main tbody tr').length === 2, 15000);
-      document.querySelectorAll('main tbody tr')[1].querySelector('td:nth-child(2) button').click(); await __t.until(() => /Where the layers are in this file/.test(__t.text()), 8000); return true;`);
+      await __t.until(() => document.querySelectorAll('main [aria-label="Files"] li').length === 2, 15000);
+      document.querySelectorAll('main [aria-label="Files"] li button')[1].click(); await __t.until(() => /Where the layers are in this file/.test(__t.text()), 8000); return true;`);
     await shot("import-columns");
     await page(`__t.btn('These columns are right').click(); await __t.wait(300); [...document.querySelectorAll('main button')].find(b => /^Import 2 borewells/.test(b.innerText)).click(); await __t.until(() => /See all borewells/.test(__t.text()), 20000).catch(() => { throw new Error('Import did not finish: ' + [...document.querySelectorAll('[data-sonner-toast]')].map(t => t.innerText).join(' | ') + ' || ' + __t.text().slice(0, 400)); }); delete window.__STRATA_TEST_CHOOSE__; return true;`);
 
@@ -206,9 +206,9 @@ async function takeShots() {
     await shot("export");
     await go("#/settings", 1500);
     await shot("settings-backups");
-    await scrollTo(`document.getElementById('zones')`);
+    await go("#/settings#zones");
     await shot("settings-zones");
-    await scrollTo(`[...document.querySelectorAll('main h2')].find(h => h.innerText === 'About')`);
+    await go("#/settings#about");
     // The scratch folder's name means nothing to a reader; show where the data really is kept.
     await page(`[...document.querySelectorAll('main dd')].find(d => /strata-manual-data/.test(d.innerText)).innerText = 'C:\\\\Users\\\\(your name)\\\\AppData\\\\Roaming\\\\Strata'; return true;`);
     await shot("settings-about");

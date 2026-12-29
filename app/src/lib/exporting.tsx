@@ -29,7 +29,7 @@ export function printableSvg(markup: string): string {
 
 /** The borewell drawing as a standalone SVG with fixed colours and fonts. */
 export function drawingSvg(r: BorewellRecord): string {
-  return printableSvg(renderToStaticMarkup(<BorewellProfile borewell={r.borewell} strata={r.strata} pipes={r.pipes} height={450} forPrint />));
+  return printableSvg(renderToStaticMarkup(<BorewellProfile borewell={r.borewell} strata={r.strata} pipes={r.pipes} height={450} />));
 }
 
 /** Renders standalone SVG to a PNG. `scale` 2 gives a sharp image for printing. */

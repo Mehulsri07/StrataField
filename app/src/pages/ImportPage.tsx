@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import type { Borewell, BorewellInput, ExcelParseResult, FieldRecord, LocationSource, Material, ParseAnomaly, StrataLayer } from "@strata/core";
 import { checkLayers, fieldRecordToImport, parseCoordinatePair, parseFieldFile, parseNumber, rememberedPlace, searchTries, splitPump } from "@strata/core";
 import { zoneWarning } from "@/lib/format";
 import type { ColumnMapping } from "@strata/core/parser";
 import { toast } from "sonner";
-import { CircleCheck, FileSpreadsheet, MapPin, TriangleAlert, Upload, X, XCircle } from "lucide-react";
+import { ChevronRight, CircleCheck, FileSpreadsheet, MapPin, Plus, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Page, PageHeader, Panel } from "@/components/app/Page";
+import { Page, PageHeader } from "@/components/app/Page";
 import { useConfirm } from "@/components/app/Confirm";
-import { Field } from "@/components/app/Field";
-import { Chip } from "@/components/app/Chip";
-import { BorewellProfile } from "@/components/geology/BorewellProfile";
+import { Field, NumberField } from "@/components/app/Field";
+import { WellPreview } from "@/components/geology/WellPreview";
 import { MapPicker } from "@/components/map/MapPicker";
 import { saveFile } from "@/lib/exporting";
 import { api, files, isPreview } from "@/lib/api";
@@ -179,7 +178,6 @@ function withRows(now: ImportFile[], more: ImportFile[]) {
 }
 
 export function ImportPage() {
-  const navigate = useNavigate();
   const { bump } = useDataVersion();
   const materials = useLoad("materials", () => api.materials.list());
   const existing = useBorewells();
@@ -189,7 +187,7 @@ export function ImportPage() {
   useEffect(() => { latest.current = list; }, [list]);
   const [current, setCurrent] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ name: string; id: string; code: string; located: boolean }[] | null>(null);
+  const [done, setDone] = useState<{ id: string; code: string; owner: string; area: string; located: boolean }[] | null>(null);
   const mats = useMemo(() => materials.data ?? [], [materials.data]);
 
   /** One row as it will be saved, with what was changed on this screen. */
@@ -289,10 +287,7 @@ export function ImportPage() {
   };
 
   const update = (i: number, patch: Partial<ImportFile>) => setList((now) => now.map((f, j) => (j === i ? { ...f, ...patch } : f)));
-  const detail = (i: number, patch: Partial<Details>) => update(i, { details: { ...list[i].details, ...patch } });
   const [zoneForAll, setZoneForAll] = useState("");
-  /** The row whose location is being picked on the map. */
-  const [picking, setPicking] = useState<number | null>(null);
   const zoneNames = (zones.data ?? []).map((z) => z.name);
   const others = (existing.data ?? []).map((i) => i.borewell);
   const included = list.filter((f) => f.include && readable(f));
@@ -314,7 +309,7 @@ export function ImportPage() {
           fileName: first.received ? `${first.name}.strata-field.json` : first.phone ? baseName(first.path) : first.name, sourcePath: first.path, unrecognisedNames: [...new Set(names.map(([nm]) => nm))],
           resolutions: Object.fromEntries(names), importMethod: first.phone ? "manual" : "excel", borewells,
         });
-        borewells.forEach(({ borewell }, i) => created.push({ name: batch[i].name, id: res.borewellIds[i], code: borewell.borewellId, located: borewell.latitude != null }));
+        borewells.forEach(({ borewell }, i) => created.push({ id: res.borewellIds[i], code: borewell.borewellId, owner: borewell.ownerName ?? "", area: borewell.area ?? "", located: borewell.latitude != null }));
         // At once, so that trying again after a later one fails does not repeat these.
         setList((now) => now.filter((f) => !batch.includes(f)));
       }
@@ -342,121 +337,106 @@ export function ImportPage() {
       toast.error(String(e));
     }
   };
-  const lookList = picking != null && list[picking] ? whereToLook(list[picking].details, others) : null;
+
+  const borewells = (count: number) => `${count} borewell${count === 1 ? "" : "s"}`;
+  const template = <Button variant="outline" onClick={saveTemplate} disabled={isPreview}><FileSpreadsheet />Save an Excel template</Button>;
+  const finished = done && done.length > 0 && list.length === 0;
 
   return (
-    <Page className="max-w-[1400px]">
+    <Page className="max-w-[1500px]">
       <PageHeader
-        title={text.pages.import.title}
-        sub={text.pages.import.sub}
-        actions={<>
-          <Button variant="ghost" onClick={saveTemplate} disabled={isPreview}><FileSpreadsheet />Save an Excel template</Button>
-          <Button variant="outline" onClick={choose} disabled={busy || isPreview}><Upload />{list.length ? "Add more files" : "Choose Excel files"}</Button>
+        title={list.length ? `${borewells(list.length)} to check` : finished ? `${borewells(done.length)} imported` : text.pages.import.title}
+        sub={list.length ? "Nothing is saved until you press Import. Only ticked ones are imported." : finished ? "The original files are kept with the borewells." : text.pages.import.sub}
+        actions={list.length > 0 && <>
+          {template}
+          <Button variant="outline" onClick={choose} disabled={busy || isPreview}><Upload />Add more files</Button>
+          {list.some(readable) && <Button disabled={busy || included.length === 0} onClick={runImport}>{busy ? "Importing…" : `Import ${borewells(included.length)}`}</Button>}
         </>}
       />
 
       {done && done.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-ok/30 bg-ok-soft px-4 py-3 text-sm">
-          <CircleCheck className="size-4 text-ok" />
-          <span>Imported:</span>
-          {done.map((d) => <Button key={d.id} variant="outline" size="sm" onClick={() => navigate(`/borewell/${d.id}`)}>{d.code}</Button>)}
-          <span className="ml-auto flex gap-1">
-            {done.some((d) => !d.located) && <Button variant="ghost" size="sm" render={<Link to="/locate" />}>Add their locations</Button>}
-            <Button variant="ghost" size="sm" render={<Link to="/borewells" />}>See all borewells</Button>
-          </span>
-        </div>
+        <section role="status" aria-label="Imported">
+          {!finished && <h2 className="pb-3 text-[30px] leading-tight">{borewells(done.length)} imported</h2>}
+          <ul className="border-b border-border">
+            {done.map((d) => (
+              <li key={d.id} className="border-t border-border">
+                <Link to={`/borewell/${d.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3.5 text-base hover:bg-muted">
+                  <span className="min-w-0 flex-1 truncate text-2xl leading-tight font-extrabold font-stretch-semi-condensed">{d.owner || d.code}</span>
+                  <span className="min-w-0 flex-[1.4] truncate text-muted-foreground">{[d.area, d.owner && d.code].filter(Boolean).join(", ")}</span>
+                  <span className={d.located ? "text-muted-foreground" : "font-semibold text-primary"}>{d.located ? "On the map" : "No location yet"}</span>
+                  <ChevronRight className="size-5" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-6 flex flex-wrap gap-2.5">
+            <Button render={<Link to="/borewells" />}>See all borewells</Button>
+            {done.some((d) => !d.located) && <Button variant="outline" render={<Link to="/locate" />}>Add their locations</Button>}
+          </div>
+        </section>
       )}
 
       {list.length === 0 ? (
-        <div className="grid justify-items-center gap-3 rounded-md border border-dashed border-input px-6 py-16 text-center">
-          <FileSpreadsheet className="size-8 text-muted-foreground" aria-hidden="true" />
-          <p className="font-medium">Choose one or more Excel drilling logs</p>
-          <p className="max-w-lg text-sm text-muted-foreground">StrataField reads the layers, pipes, depths and water level from each file. Nothing is saved until you press Import.</p>
-          <Button onClick={choose} disabled={busy || isPreview}><Upload />{busy ? "Reading…" : "Choose Excel files"}</Button>
-          {isPreview && <p className="text-xs text-muted-foreground">Choosing files works in the StrataField app, not in the browser preview.</p>}
+        <div className="grid items-stretch gap-9 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+          <button type="button" onClick={choose} disabled={busy || isPreview} className="grid min-h-90 content-center justify-items-center gap-3.5 rounded-xl border-3 border-dashed border-edge bg-muted p-8 text-center text-lg enabled:hover:border-foreground">
+            <Upload className="size-14 text-primary" aria-hidden="true" />
+            <span className="text-[40px] leading-tight font-black font-stretch-semi-condensed">{busy ? "Reading…" : "Choose Excel files"}</span>
+            <span className="max-w-110 text-muted-foreground">One or more drilling logs, or a file from the phone. Nothing is saved until you press Import.</span>
+            {isPreview && <span className="text-base text-muted-foreground">Choosing files works in the StrataField app, not in the browser preview.</span>}
+          </button>
+          <div className="grid content-start gap-9 text-[17px]">
+            <section className="grid justify-items-start gap-3.5">
+              <h2 className="text-[28px] leading-tight">No Excel log yet?</h2>
+              <p>Fill in the template, one copy for each borewell. It has an example and instructions inside.</p>
+              {template}
+            </section>
+            <section className="grid gap-3.5">
+              <h2 className="text-[28px] leading-tight">From the phone</h2>
+              <p>Borewells recorded on the phone are listed here by themselves after it syncs.</p>
+            </section>
+          </div>
         </div>
       ) : (
-        <div className="grid gap-7">
-          <Panel
-            title={[received && text.phone.received(received), list.length > received && `Files (${list.length - received})`].filter(Boolean).join(" · ")} framed
-            actions={<>
-              <Input className="h-8 w-52" list="i-zone-all-list" placeholder="A zone for every file" value={zoneForAll} onChange={(e) => setZoneForAll(e.target.value)} aria-label="A zone for every file" />
-              <datalist id="i-zone-all-list">{zoneNames.map((z) => <option key={z} value={z} />)}</datalist>
-              <Button variant="outline" size="sm" disabled={!zoneForAll.trim()} onClick={() => setList(list.map((file) => ({ ...file, details: { ...file.details, zone: zoneForAll.trim() } })))}>Use for all</Button>
-            </>}
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-sm">
-                <thead className="text-left text-xs text-muted-foreground">
-                  <tr>
-                    <th className="w-9" /><th className="py-2 pr-2 font-medium">File</th><th className="px-1 py-2 font-medium">Borewell ID</th><th className="px-1 py-2 font-medium">Owner</th>
-                    <th className="px-1 py-2 font-medium">Zone</th><th className="px-1 py-2 font-medium">Location (coordinates)</th><th className="w-10" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((file, i) => {
-                    const ok = readable(file), d = file.details;
-                    const notes = file.result?.anomalies.length ?? 0;
-                    const same = file.result?.anomalies.some((a) => a.code === "SAME_AS_FIRST_LOG");
-                    const badPlace = d.location.trim() !== "" && !parseCoordinatePair(d.location);
-                    return (
-                      <tr key={`${file.path}#${file.log}`} className={cn("border-t border-border", i === current && "bg-accent")}>
-                        <td className="pl-3"><Checkbox checked={file.include} disabled={!ok || file.phone?.known} onCheckedChange={(v) => update(i, { include: !!v })} aria-label={`Import ${file.name}`} /></td>
-                        <td className="w-[24%] max-w-0 py-2 pr-2">
-                          <button type="button" className="block w-full min-w-0 text-left" onClick={() => setCurrent(i)} title="Show this file's details and drawing below">
-                            <span className="block truncate text-[13px] font-medium">{file.name}</span>
-                            <span className="block text-xs">
-                              {!ok ? <span className="text-destructive">{file.rows.length ? "Choose the columns" : "Cannot be read"}</span>
-                                : file.phone?.known ? <span className="text-muted-foreground">{text.phone.already}</span>
-                                : same ? <span className="text-warn">Same as the first log</span>
-                                : file.mapping ? (file.include ? <span className="text-ok">Columns checked</span> : <span className="text-warn">Check the columns</span>)
-                                : notes > 0 || unknownNames(file.result).length ? <span className="text-warn">Needs a look</span>
-                                : <span className="text-ok">Ready</span>}
-                              {file.phone && !file.phone.known && <span className="text-muted-foreground"> · {text.phone.fromPhone}</span>}
-                            </span>
-                          </button>
-                        </td>
-                        {ok ? (<>
-                          <td className="px-1"><Input className="num h-8" value={d.borewellId} onChange={(e) => detail(i, { borewellId: e.target.value })} onFocus={() => setCurrent(i)} aria-label={`Borewell ID for ${file.name}`} aria-invalid={takenIds.has(d.borewellId.trim().toLowerCase()) || undefined} /></td>
-                          <td className="px-1"><Input className="h-8" value={d.ownerName} onChange={(e) => detail(i, { ownerName: e.target.value })} onFocus={() => setCurrent(i)} aria-label={`Owner for ${file.name}`} /></td>
-                          <td className="px-1"><Input className="h-8" list="i-zone-all-list" value={d.zone} onChange={(e) => detail(i, { zone: e.target.value })} onFocus={() => setCurrent(i)} aria-label={`Zone for ${file.name}`} /></td>
-                          <td className="px-1">
-                            <div className="flex gap-1">
-                              <Input className="num h-8" placeholder="Paste, or pick" value={d.location} onChange={(e) => detail(i, { location: e.target.value, locationSource: "typed" })} onFocus={() => setCurrent(i)} aria-label={`Location for ${file.name}`} aria-invalid={badPlace || undefined} />
-                              <Button variant="outline" size="icon-sm" className="size-8 shrink-0" aria-label={`Pick the location of ${file.name} on the map`} onClick={() => { setCurrent(i); setPicking(i); }}><MapPin /></Button>
-                            </div>
-                          </td>
-                        </>) : <td colSpan={4} className="px-1 text-xs text-muted-foreground">{file.rows.length ? "Choose its columns below to import it." : "Not an Excel drilling log StrataField can read."}</td>}
-                        <td className="pr-2 text-right"><Button variant="ghost" size="icon-sm" aria-label={`Remove ${file.name} from the list`} onClick={() => void removeRow(i)}><X /></Button></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex flex-wrap items-center gap-3 border-t border-border p-3">
-              {list.some(readable) ? (<>
-                <Button disabled={busy || included.length === 0} onClick={runImport}>
-                  {busy ? "Importing…" : included.length === 1 ? "Import 1 borewell" : `Import ${included.length} borewells`}
-                </Button>
-                <p className="text-xs text-muted-foreground">Each row is imported as one borewell; only ticked rows are imported. Click a file's name to check its depths, pump and drawing below.</p>
-              </>) : <p className="text-xs text-muted-foreground">None of these files can be imported. Remove them with ✕, or add them by hand with New borewell.</p>}
-            </div>
-          </Panel>
+        <div className="grid items-start gap-9 lg:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[330px_minmax(0,1fr)]">
+          <section aria-label="Files" className="min-w-0">
+            {received > 0 && <h2 className="pb-3 text-[26px] leading-tight">{text.phone.received(received)}</h2>}
+            <ul className="max-h-[62vh] overflow-y-auto border-b border-border">
+              {list.map((file, i) => {
+                const ok = readable(file), d = file.details;
+                const notes = file.result?.anomalies.length ?? 0;
+                const same = file.result?.anomalies.some((a) => a.code === "SAME_AS_FIRST_LOG");
+                const [tone, status] = !ok ? ["text-destructive", file.rows.length ? "Choose the columns" : "Cannot be read"]
+                  : file.phone?.known ? ["text-muted-foreground", text.phone.already]
+                  : same ? ["text-warn", "Same as the first log"]
+                  : takenIds.has(d.borewellId.trim().toLowerCase()) ? ["text-warn", "ID already used"]
+                  : file.mapping ? (file.include ? ["text-ok", "Columns checked"] : ["text-warn", "Check the columns"])
+                  : notes > 0 || unknownNames(file.result).length ? ["text-warn", "Needs a look"] : ["text-ok", "Ready"];
+                return (
+                  <li key={`${file.path}#${file.log}`} className={cn("flex border-t border-border", i === current && "bg-accent")}>
+                    <label className="grid w-12 shrink-0 cursor-pointer place-items-center">
+                      <Checkbox checked={file.include} disabled={!ok || file.phone?.known} onCheckedChange={(v) => update(i, { include: !!v })} aria-label={`Import ${file.name}`} />
+                    </label>
+                    <button type="button" title={file.name} aria-pressed={i === current} onClick={() => setCurrent(i)} className="min-w-0 flex-1 py-3.5 pr-3.5 text-left text-[15px]">
+                      <span className="block truncate text-[21px] leading-tight font-extrabold font-stretch-semi-condensed">{d.ownerName || d.borewellId || file.name}</span>
+                      <span className="mt-0.5 block truncate text-muted-foreground">{file.name}</span>
+                      <span className="mt-0.5 block font-semibold"><span className={tone}>{status}</span>{file.phone && !file.phone.known && <span className="font-normal text-muted-foreground"> · {text.phone.fromPhone}</span>}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {list.some(readable) ? (
+              <div className="grid gap-2.5 pt-5">
+                <Field id="i-zone-all" label="One zone for every file">
+                  <Input id="i-zone-all" list="i-zone-all-list" placeholder="Zone" value={zoneForAll} onChange={(e) => setZoneForAll(e.target.value)} />
+                  <datalist id="i-zone-all-list">{zoneNames.map((z) => <option key={z} value={z} />)}</datalist>
+                </Field>
+                <div><Button variant="outline" disabled={!zoneForAll.trim()} onClick={() => setList(list.map((file) => ({ ...file, details: { ...file.details, zone: zoneForAll.trim() } })))}>Use for all</Button></div>
+              </div>
+            ) : <p className="pt-4 text-base text-muted-foreground">None of these files can be imported. Remove them, or add the borewells by hand with New borewell.</p>}
+          </section>
 
-          {f && <FileReview key={`${f.path}#${f.log}`} file={f} materials={mats} takenIds={takenIds} zones={zoneNames} others={others} onChange={(patch) => update(current, patch)} />}
-          {picking != null && list[picking] && (
-            <MapPicker
-              open
-              initial={parseCoordinatePair(list[picking].details.location)}
-              search={parseCoordinatePair(list[picking].details.location) ? "" : [list[picking].details.area || list[picking].details.ownerName, list[picking].details.city].filter(Boolean).join(", ")}
-              tries={lookList?.tries}
-              hint={lookList?.hint}
-              others={others}
-              onClose={() => setPicking(null)}
-              onPick={(at) => { detail(picking, { location: `${at.latitude.toFixed(6)}, ${at.longitude.toFixed(6)}`, locationSource: at.found ? "address" : "map" }); setPicking(null); }}
-            />
-          )}
+          {f && <FileReview key={`${f.path}#${f.log}`} file={f} materials={mats} takenIds={takenIds} zones={zoneNames} others={others} onChange={(patch) => update(current, patch)} onRemove={() => void removeRow(current)} />}
         </div>
       )}
       {dialog}
@@ -471,15 +451,22 @@ function resolveLayer(l: ExcelParseResult["strata"][number], resolutions: Record
     : { startDepth: l.startDepth, endDepth: l.endDepth, material: l.material, materialId: l.materialId, color: l.color, pattern: l.pattern, remarks: l.remarks ?? "" };
 }
 
-function FileReview({ file: f, materials, takenIds, zones, others, onChange }: {
-  file: ImportFile; materials: Material[]; takenIds: Set<string>; zones: string[]; others: Borewell[]; onChange: (patch: Partial<ImportFile>) => void;
+function FileReview({ file: f, materials, takenIds, zones, others, onChange, onRemove }: {
+  file: ImportFile; materials: Material[]; takenIds: Set<string>; zones: string[]; others: Borewell[]; onChange: (patch: Partial<ImportFile>) => void; onRemove: () => void;
 }) {
   const [picking, setPicking] = useState(false);
   // Shown whenever the sheet is not in the standard layout, so the columns can always be changed.
   const picker = (f.mapping || (!readable(f) && f.rows.length > 0)) && <ColumnPicker file={f} onChange={onChange} />;
+  const head = (
+    <div className="flex items-start gap-4">
+      <h2 className="min-w-0 flex-1 text-[40px] leading-[1.05] font-black wrap-anywhere">{f.details.ownerName || f.details.borewellId || f.name}</h2>
+      <Button variant="outline" aria-label={`Remove ${f.name} from the list`} onClick={onRemove}><Trash2 />Remove</Button>
+    </div>
+  );
   if (!readable(f) && picker) {
     return (
-      <div className="grid gap-7">
+      <div className="grid min-w-0 gap-9">
+        {head}
         {picker}
         <Note strong>No soil layers were found with these choices. Change them above, or add this borewell by hand with New borewell and attach the file to it.</Note>
       </div>
@@ -487,16 +474,13 @@ function FileReview({ file: f, materials, takenIds, zones, others, onChange }: {
   }
   if (!readable(f)) {
     return (
-      <Panel title={f.name}>
-        <div className="flex items-start gap-3 text-sm">
-          <XCircle className="mt-0.5 size-5 shrink-0 text-destructive" />
-          <div className="grid gap-1">
-            <b>This file cannot be imported automatically.</b>
-            <p>{f.readError ?? (f.result?.anomalies.find((a) => a.severity === "critical") ? describe(f.result.anomalies.find((a) => a.severity === "critical")!) : f.result?.failureReason ?? "No soil layers were found.")}</p>
-            <p className="text-muted-foreground">You can still add this borewell by hand with New borewell, and attach the file to it.</p>
-          </div>
-        </div>
-      </Panel>
+      <div className="grid min-w-0 justify-items-start gap-4 text-lg [&>:first-child]:w-full">
+        {head}
+        <p className="font-bold text-destructive">This file cannot be imported automatically.</p>
+        <p>{f.readError ?? (f.result?.anomalies.find((a) => a.severity === "critical") ? describe(f.result.anomalies.find((a) => a.severity === "critical")!) : f.result?.failureReason ?? "No soil layers were found.")}</p>
+        <p className="text-muted-foreground">You can still add this borewell by hand, and attach the file to it.</p>
+        <Button render={<Link to="/new" />}><Plus />New borewell</Button>
+      </div>
     );
   }
   const d = f.details;
@@ -510,72 +494,74 @@ function FileReview({ file: f, materials, takenIds, zones, others, onChange }: {
   const strata: StrataLayer[] = (f.result?.strata ?? []).map((l, i) => ({ id: `${i}`, borewellId: "import", waterBearing: false, ...resolveLayer(l, f.resolutions, materials) }));
   const pipes = (f.result?.pipes ?? []).map((p, i) => ({ id: `p${i}`, borewellId: "import", startDepth: p.startDepth, endDepth: p.endDepth, pipeType: p.pipeType, pipeSubtype: p.pipeSubtype, diameter: null }));
   const preview = {
-    id: "import", borewellId: d.borewellId, totalDepth: parseNumber(d.totalDepth) ?? null, waterLevel: parseNumber(d.waterLevel) ?? null,
+    id: "import", borewellId: d.borewellId, ownerName: d.ownerName, area: d.area, tubewellType: f.phone?.record.borewell.tubewellType ?? "pump", pumpLowering: parseNumber(d.pumpLowering) ?? null, totalDepth: parseNumber(d.totalDepth) ?? null, waterLevel: parseNumber(d.waterLevel) ?? null,
     boreDia: parseNumber(d.boreDia) ?? null, pipeDia: parseNumber(d.pipeDia) ?? null,
   } as Borewell;
 
-  return (
-    <div className="grid items-start gap-x-8 gap-y-7 xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="grid min-w-0 gap-7">
-        {picker}
-        {(notes.length > 0 || f.result?.metadata.detectedUnit === "m") && (
-          <Panel title="Notes from reading the file" bodyClassName="grid gap-1.5">
-            {f.result?.metadata.detectedUnit === "m" && <Note>The depths in this file were in metres and have been converted to feet.</Note>}
-            {notes.map((a, i) => <Note key={i} strong={a.severity === "critical"}>{describe(a)}</Note>)}
-          </Panel>
-        )}
+  const box = (id: string, label: string, key: "ownerName" | "area" | "city" | "pumpMake" | "pumpModel", className?: string) => (
+    <Field id={id} label={label} className={className}><Input id={id} value={d[key]} onChange={(e) => set({ [key]: e.target.value })} /></Field>
+  );
+  const number = (id: string, label: string, unit: string, key: "totalDepth" | "waterLevel" | "boreDia" | "pipeDia" | "pumpHp" | "pumpLowering") => (
+    <NumberField id={id} label={label} unit={unit} value={d[key]} onChange={(v) => set({ [key]: v })} />
+  );
 
-        {names.length > 0 && (
-          <Panel title="Soil names that were not recognised" bodyClassName="grid gap-3">
-            <p className="text-sm text-muted-foreground">Choose which soil type each name means. The choice is remembered with this import.</p>
+  return (
+    <div className="grid min-w-0 items-start gap-9 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid min-w-0 gap-9">
+        {head}
+        {picker}
+        {(notes.length > 0 || names.length > 0 || f.result?.metadata.detectedUnit === "m") && (
+          <section>
+            <h3 className="pb-3 text-[26px] leading-tight">Check these</h3>
+            <div className="grid gap-2">
+              {f.result?.metadata.detectedUnit === "m" && <Note>The depths in this file were in metres and have been converted to feet.</Note>}
+              {notes.map((a, i) => <Note key={i} strong={a.severity === "critical"}>{describe(a)}</Note>)}
+            </div>
             {names.map((nm) => (
-              <div key={nm} className="grid grid-cols-[minmax(0,1fr)_240px] items-center gap-3">
-                <span className="text-sm">“{nm}”</span>
-                <Select value={f.resolutions[nm] ?? KEEP} onValueChange={(v) => onChange({ resolutions: { ...f.resolutions, [nm]: v ?? KEEP } })} items={soilItems}>
-                  <SelectTrigger className="w-full" aria-label={`Soil type for ${nm}`}><SelectValue /></SelectTrigger>
-                  <SelectContent>{soilItems.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
-                </Select>
+              <div key={nm} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-3 text-[17px]">
+                <span className="min-w-0 flex-[1_1_160px] wrap-anywhere">What soil is <strong className="text-[22px] font-extrabold font-stretch-semi-condensed">{nm}</strong>?</span>
+                <div className="flex-[1_1_220px]">
+                  <Select value={f.resolutions[nm] ?? KEEP} onValueChange={(v) => onChange({ resolutions: { ...f.resolutions, [nm]: v ?? KEEP } })} items={soilItems}>
+                    <SelectTrigger className="w-full" aria-label={`Soil type for ${nm}`}><SelectValue /></SelectTrigger>
+                    <SelectContent>{soilItems.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
               </div>
             ))}
-          </Panel>
+          </section>
         )}
 
-        <Panel title="Borewell details" actions={idTaken ? <Chip tone="warn">ID already used</Chip> : <Chip tone="ok">From the file</Chip>}>
-          <div className="grid gap-4 sm:grid-cols-3">
+        <section>
+          <h3 className="pb-1 text-[26px] leading-tight">Details</h3>
+          <p className="pb-4 text-base text-muted-foreground">Found {strata.length} soil layer{strata.length === 1 ? "" : "s"} and {pipes.length} pipe piece{pipes.length === 1 ? "" : "s"}.</p>
+          <div className="grid gap-x-4 gap-y-4.5 sm:grid-cols-2 2xl:grid-cols-3">
+            {box("i-owner", "Owner's name", "ownerName")}
             <Field id="i-id" label="Borewell ID" warning={idTaken ? "Another borewell already uses this ID. You can change it here." : undefined}>
               <Input id="i-id" className="num" value={d.borewellId} onChange={(e) => set({ borewellId: e.target.value })} />
             </Field>
-            <Field id="i-owner" label="Owner's name"><Input id="i-owner" value={d.ownerName} onChange={(e) => set({ ownerName: e.target.value })} /></Field>
             <Field id="i-date" label="Tubewell lowering date"><Input id="i-date" type="date" value={d.date} onChange={(e) => set({ date: e.target.value })} /></Field>
-            <Field id="i-zone" label="Zone" warning={zoneWarning(d.zone, zones)} hint="Pick one you used before, or type a new one.">
+            {box("i-area", "Area or address", "area", "sm:col-span-2")}
+            {box("i-city", "City", "city")}
+            <Field id="i-zone" label="Zone" className="sm:col-span-2" warning={zoneWarning(d.zone, zones)} hint="Pick one you used before, or type a new one.">
               <Input id="i-zone" list="i-zone-list" value={d.zone} onChange={(e) => set({ zone: e.target.value })} />
               <datalist id="i-zone-list">{zones.map((z) => <option key={z} value={z} />)}</datalist>
             </Field>
-            <Field id="i-area" label="Area or address"><Input id="i-area" value={d.area} onChange={(e) => set({ area: e.target.value })} /></Field>
-            <Field id="i-city" label="City"><Input id="i-city" value={d.city} onChange={(e) => set({ city: e.target.value })} /></Field>
-            <Field id="i-depth" label="Total depth (ft)"><Input id="i-depth" className="num" inputMode="decimal" value={d.totalDepth} onChange={(e) => set({ totalDepth: e.target.value })} /></Field>
-            <Field id="i-water" label="Water level (ft)"><Input id="i-water" className="num" inputMode="decimal" value={d.waterLevel} onChange={(e) => set({ waterLevel: e.target.value })} /></Field>
-            <Field id="i-sizes" label="Hole / pipe size (inch)">
-              <div className="flex gap-2">
-                <Input className="num" inputMode="decimal" value={d.boreDia} onChange={(e) => set({ boreDia: e.target.value })} aria-label="Hole size (inch)" />
-                <Input className="num" inputMode="decimal" value={d.pipeDia} onChange={(e) => set({ pipeDia: e.target.value })} aria-label="Pipe size (inch)" />
-              </div>
-            </Field>
-            <Field id="i-pump-make" label="Pump company"><Input id="i-pump-make" value={d.pumpMake} onChange={(e) => set({ pumpMake: e.target.value })} /></Field>
-            <Field id="i-pump" label="Pump model"><Input id="i-pump" value={d.pumpModel} onChange={(e) => set({ pumpModel: e.target.value })} /></Field>
-            <Field id="i-pump-hp" label="Pump power (HP)"><Input id="i-pump-hp" className="num" inputMode="decimal" value={d.pumpHp} onChange={(e) => set({ pumpHp: e.target.value })} /></Field>
-            <Field id="i-pump-lowering" label="Pump lowered to (ft)"><Input id="i-pump-lowering" className="num" inputMode="decimal" value={d.pumpLowering} onChange={(e) => set({ pumpLowering: e.target.value })} /></Field>
-            <Field id="i-location" label="Location" className="sm:col-span-2" hint='Optional. Paste coordinates, for example "26.8930, 80.9420", or pick the spot on the map.'
+            {number("i-depth", "Total depth", "ft", "totalDepth")}
+            {number("i-water", "Water level", "ft", "waterLevel")}
+            {number("i-hole", "Hole size", "inch", "boreDia")}
+            {number("i-pipe", "Pipe size", "inch", "pipeDia")}
+            {number("i-pump-lowering", "Pump lowered to", "ft", "pumpLowering")}
+            {number("i-pump-hp", "Pump power", "HP", "pumpHp")}
+            {box("i-pump-make", "Pump company", "pumpMake")}
+            {box("i-pump", "Pump model", "pumpModel")}
+            <Field id="i-location" label="Location" className="sm:col-span-2 2xl:col-span-3" hint={`Optional. Paste coordinates, for example "26.8930, 80.9420", or pick the spot on the map. You can also add it after importing.`}
               warning={d.location.trim() && !at ? "These are not coordinates StrataField can read, so the borewell would be imported without a location." : undefined}>
-              <div className="flex gap-2">
-                <Input id="i-location" className="num" value={d.location} onChange={(e) => set({ location: e.target.value, locationSource: "typed" })} />
+              <div className="flex flex-wrap gap-2.5">
+                <Input id="i-location" className="num w-auto min-w-0 flex-[1_1_200px]" value={d.location} onChange={(e) => set({ location: e.target.value, locationSource: "typed" })} />
                 <Button variant="outline" onClick={() => setPicking(true)}><MapPin />Pick on the map</Button>
               </div>
             </Field>
           </div>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Found {strata.length} soil layer{strata.length === 1 ? "" : "s"} and {pipes.length} pipe piece{pipes.length === 1 ? "" : "s"}.{at ? "" : " You can also add the location after importing."}
-          </p>
           <MapPicker
             key={picking ? "open" : "closed"}
             open={picking}
@@ -587,12 +573,10 @@ function FileReview({ file: f, materials, takenIds, zones, others, onChange }: {
             onClose={() => setPicking(false)}
             onPick={(p) => { set({ location: `${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}`, locationSource: p.found ? "address" : "map" }); setPicking(false); }}
           />
-        </Panel>
+        </section>
       </div>
 
-      <Panel title="What will be imported">
-        <BorewellProfile borewell={preview} strata={strata} pipes={pipes} height={440} />
-      </Panel>
+      <WellPreview borewell={preview} strata={strata} pipes={pipes} className="xl:sticky xl:top-4" />
     </div>
   );
 }
@@ -620,8 +604,9 @@ function ColumnPicker({ file: f, onChange }: { file: ImportFile; onChange: (patc
   };
 
   return (
-    <Panel title="Where the layers are in this file" bodyClassName="grid gap-4">
-      <p className="text-sm text-muted-foreground">
+    <section className="grid min-w-0 gap-4.5">
+      <h3 className="text-[26px] leading-tight">Where the layers are in this file</h3>
+      <p className="text-[17px] text-muted-foreground">
         This file is not laid out like the drilling logs StrataField knows, so it made a guess. Check each choice against the start of the file, shown below.
         The columns in use are shaded.
       </p>
@@ -633,8 +618,8 @@ function ColumnPicker({ file: f, onChange }: { file: ImportFile; onChange: (patc
         <Pick id="c-pipe" label="Pipe type" value={m.pipeCol == null ? NONE : String(m.pipeCol)} items={optional} onPick={(v) => set({ pipeCol: col(v) })} />
         <Pick id="c-unit" label="Depths are in" value={m.unit} items={[{ value: "ft", label: "Feet" }, { value: "m", label: "Metres" }]} onPick={(v) => set({ unit: v === "m" ? "m" : "ft" })} />
       </div>
-      <div className="max-h-64 overflow-auto rounded-md border border-border">
-        <table className="w-full border-collapse text-xs">
+      <div className="max-h-80 overflow-auto rounded-md border border-border">
+        <table className="w-full border-collapse text-[15px] whitespace-nowrap">
           <thead className="sticky top-0 bg-muted text-muted-foreground">
             <tr>
               <th className="px-2 py-1.5 text-right font-medium">Row</th>
@@ -652,9 +637,9 @@ function ColumnPicker({ file: f, onChange }: { file: ImportFile; onChange: (patc
         </table>
       </div>
     {readable(f) && (f.include
-        ? <p className="text-sm text-ok">This file will be imported with these columns.</p>
-        : <div><Button variant="outline" onClick={() => onChange({ include: true })}><CircleCheck />These columns are right, import this file</Button></div>)}
-    </Panel>
+        ? <p className="text-base font-semibold text-ok">This file will be imported with these columns.</p>
+        : <div><Button onClick={() => onChange({ include: true })}><CircleCheck />These columns are right, import this file</Button></div>)}
+    </section>
   );
 }
 
@@ -671,8 +656,8 @@ function Pick({ id, label, value, items, onPick }: { id: string; label: string; 
 
 function Note({ children, strong }: { children: React.ReactNode; strong?: boolean }) {
   return (
-    <p className={cn("flex items-start gap-2 rounded-md px-3 py-2 text-sm", strong ? "bg-danger-soft text-destructive" : "bg-warn-soft text-warn")}>
-      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{children}
+    <p className={cn("flex items-start gap-2 rounded-lg px-4 py-3 text-[17px]", strong ? "bg-danger-soft text-destructive" : "bg-warn-soft text-warn")}>
+      <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />{children}
     </p>
   );
 }
