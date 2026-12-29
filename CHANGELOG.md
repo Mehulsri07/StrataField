@@ -62,8 +62,8 @@ for a version is copied into its GitHub release notes, so write it for the peopl
   10 ft pipes) takes the place of the length: 0 to 330 ft is 33.
 - **The Map and the Borewells list open faster**, most of all on an older computer or a phone.
   Scrolling down the Borewells list brings the next borewells by itself.
-- **The phone app is a smaller download**, and is for 64-bit phones, which almost all phones since
-  about 2017 are. It no longer carries the computer's user manual.
+- **The phone app is a smaller download.** It no longer carries the computer's user manual, and it is
+  for 64-bit phones only.
 
 ### Fixed
 - **A long zone name shows in full on the PDF report.** It was cut short with "…". Now it is
