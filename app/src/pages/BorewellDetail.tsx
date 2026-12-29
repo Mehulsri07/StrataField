@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { BorewellRecord, StrataLayer, WaterReading } from "@strata/core";
 import { toast } from "sonner";
@@ -6,9 +6,9 @@ import { ChevronLeft, Download, FileSpreadsheet, FileText, File as FileIcon, Ima
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Page, PageHeader, Panel } from "@/components/app/Page";
+import { BandTab, BandTabs, Page, PageHeader, Panel } from "@/components/app/Page";
 import { Chip } from "@/components/app/Chip";
 import { BorewellStatus, locationSourceText } from "@/components/app/BorewellStatus";
 import { useConfirm } from "@/components/app/Confirm";
@@ -102,13 +102,13 @@ export function BorewellDetail() {
           </>}
         >
           <div className={cn("flex flex-wrap-reverse items-end gap-x-6", isPhone ? "mt-4" : "mt-8 -mb-8")}>
-            <TabsList variant="line" className={cn("h-auto! gap-0 p-0", isPhone && "max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]")}>
-              <Tab value="overview">Borewell</Tab>
-              <Tab value="water">Water ({r.waterReadings.length})</Tab>
-              {!isPhone && <Tab value="photos">Photos ({r.photos.length})</Tab>}
-              {!isPhone && <Tab value="files">Files ({r.files.length})</Tab>}
-              <Tab value="history">History</Tab>
-            </TabsList>
+            <BandTabs className="mb-0">
+              <BandTab value="overview">Borewell</BandTab>
+              <BandTab value="water">Water ({r.waterReadings.length})</BandTab>
+              {!isPhone && <BandTab value="photos">Photos ({r.photos.length})</BandTab>}
+              {!isPhone && <BandTab value="files">Files ({r.files.length})</BandTab>}
+              <BandTab value="history">History</BandTab>
+            </BandTabs>
             {!b.deletedAt && !isPhone && (
               <div className="ml-auto flex flex-wrap gap-2.5 pb-3.5">
                 <Button variant="outline" render={<Link to={`/borewell/${b.id}/edit`} />}><Pencil />Edit details</Button>
@@ -407,11 +407,6 @@ function Level({ label, value, className }: { label: string; value: number | nul
       <div className="num mt-1 text-[clamp(48px,5vw,72px)] leading-[0.92] font-black tracking-tight whitespace-nowrap font-stretch-semi-condensed">{value ?? "—"}{value != null && <span className="text-2xl font-extrabold"> ft</span>}</div>
     </div>
   );
-}
-
-/** A tab standing on the page below it. */
-function Tab(props: ComponentProps<typeof TabsTrigger>) {
-  return <TabsTrigger {...props} className={isPhone ? undefined : "h-13.5 rounded-t-lg rounded-b-none border-0 px-5 text-[17px] font-bold text-muted-foreground after:hidden data-active:bg-(--page)! data-active:text-(--page-foreground)! dark:text-muted-foreground"} />;
 }
 
 function EmptyNote({ children }: { children: ReactNode }) {

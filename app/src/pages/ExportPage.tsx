@@ -1,18 +1,18 @@
 import { useMemo, useState } from "react";
 import type { BorewellRecord } from "@strata/core";
 import { toast } from "sonner";
-import { Download, FileSpreadsheet, FileText, FolderOpen, Search } from "lucide-react";
+import { Download, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { LoadError, Page, PageHeader, Panel } from "@/components/app/Page";
+import { LoadError, Page, PageHeader } from "@/components/app/Page";
+import { Choice } from "@/components/geology/LayersEditor";
 import { api, files, isPreview } from "@/lib/api";
-import { useBorewells } from "@/lib/data";
-import { buildReport, fileName, saveFile } from "@/lib/exporting";
-import { zoneName } from "@/lib/format";
+import { useBorewells, useLoad } from "@/lib/data";
+import { buildReport, drawingSvg, fileName, saveFile } from "@/lib/exporting";
+import { formatDate, zoneName } from "@/lib/format";
 import { text } from "@/text";
-import { cn } from "cn";
 
 type Which = "all" | "zone" | "pick";
 type Format = "pdf" | "excel";
@@ -32,7 +32,7 @@ export function ExportPage() {
   const all = useMemo(() => (items.data ?? []).map((i) => i.borewell), [items.data]);
   const zones = [...new Set(all.map((b) => b.project))].sort();
   const chosen = which === "all" ? all : which === "zone" ? all.filter((b) => b.project === zone) : all.filter((b) => picked.has(b.id));
-  const shown = all.filter((b) => !query.trim() || `${b.borewellId} ${b.ownerName} ${b.area}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const shown = all.filter((b) => !query.trim() || `${b.borewellId} ${b.ownerName} ${b.area} ${b.project}`.toLowerCase().includes(query.trim().toLowerCase()));
 
   const run = async () => {
     setSaved(null);
@@ -67,86 +67,104 @@ export function ExportPage() {
 
   const zoneItems = zones.map((z) => ({ value: z, label: zoneName(z) }));
 
+  const word = `${chosen.length} borewell${chosen.length === 1 ? "" : "s"}`;
+  const first = chosen[0] ?? null;
+
   return (
-    <Page className="max-w-[1000px]">
-      <PageHeader title={text.pages.export.title} sub="Make a PDF report to print or share, or an Excel workbook with every detail." />
+    <Page className="max-w-[1320px]">
+      <PageHeader title={chosen.length ? `${text.pages.export.title} ${word}` : text.pages.export.title} sub="Make a PDF report to print or share, or an Excel workbook with every detail." />
       <LoadError error={items.error} />
 
-      <Panel title="1. Which borewells?">
-        <div className="grid gap-3">
-          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Which borewells">
-            <Choice selected={which === "all"} onClick={() => setWhich("all")} title="All borewells" body={`${all.length} borewells`} />
-            <Choice selected={which === "zone"} onClick={() => setWhich("zone")} title="One zone" body="Everything in a zone" />
-            <Choice selected={which === "pick"} onClick={() => setWhich("pick")} title="Choose borewells" body="Tick the ones you want" />
-          </div>
-          {which === "zone" && (
-            <Select value={zone} onValueChange={setZone} items={zoneItems}>
-              <SelectTrigger className="w-full sm:w-80" aria-label="Zone"><SelectValue placeholder="Choose a zone…" /></SelectTrigger>
-              <SelectContent>{zoneItems.map((z) => <SelectItem key={z.value} value={z.value}>{z.label}</SelectItem>)}</SelectContent>
-            </Select>
-          )}
-          {which === "pick" && (
-            <div className="grid gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-72">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <Input className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search ID, owner or area" aria-label="Search borewells" />
+      <div className="flex items-start gap-11">
+        <div className="grid min-w-0 flex-1 gap-11">
+          <section>
+            <h2 className="pb-4 text-[34px] leading-tight">Which borewells?</h2>
+            <Choice label="Which borewells" value={which} onChange={setWhich} options={[
+              { value: "all", label: "All of them", hint: `${all.length} borewells` },
+              { value: "zone", label: "One zone", hint: "Everything in a zone" },
+              { value: "pick", label: "I choose", hint: "Tick the ones you want" },
+            ]} />
+            {which === "zone" && (
+              <Select value={zone} onValueChange={setZone} items={zoneItems}>
+                <SelectTrigger className="mt-4 w-full sm:w-100" aria-label="Zone"><SelectValue placeholder="Choose a zone…" /></SelectTrigger>
+                <SelectContent>{zoneItems.map((z) => <SelectItem key={z.value} value={z.value}>{z.label}</SelectItem>)}</SelectContent>
+              </Select>
+            )}
+            {which === "pick" && (
+              <div className="mt-4">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Input type="search" className="w-auto min-w-0 flex-[1_1_260px]" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Owner, area, zone or ID" aria-label="Search borewells" />
+                  <Button variant="outline" onClick={() => setPicked(new Set([...picked, ...shown.map((b) => b.id)]))}>Tick all shown</Button>
+                  <Button variant="outline" onClick={() => setPicked(new Set())}>Untick all</Button>
                 </div>
-                <Button variant="ghost" onClick={() => setPicked(new Set([...picked, ...shown.map((b) => b.id)]))}>Tick all shown</Button>
-                <Button variant="ghost" onClick={() => setPicked(new Set())}>Untick all</Button>
-                <span className="ml-auto text-sm text-muted-foreground">{picked.size} chosen</span>
+                <ul className="mt-3.5 max-h-105 overflow-auto border-y border-border">
+                  {shown.map((b) => (
+                    <li key={b.id} className="border-b border-border last:border-0 [contain-intrinsic-size:auto_58px] [content-visibility:auto]">
+                      <label className="flex min-h-14.5 cursor-pointer items-center gap-3.5 px-1.5 text-base hover:bg-muted">
+                        <Checkbox checked={picked.has(b.id)} onCheckedChange={(v) => { const next = new Set(picked); if (v) next.add(b.id); else next.delete(b.id); setPicked(next); }} />
+                        <span className="min-w-0 flex-1 truncate text-xl font-extrabold font-stretch-semi-condensed">{b.ownerName || b.borewellId}</span>
+                        <span className="min-w-0 flex-[1.3] truncate text-muted-foreground">{b.area}</span>
+                        <span className="max-w-[30%] truncate text-[15px] text-muted-foreground" title={b.borewellId}>{b.borewellId}</span>
+                      </label>
+                    </li>
+                  ))}
+                  {shown.length === 0 && <li className="py-8 text-2xl font-extrabold font-stretch-semi-condensed">No borewells match</li>}
+                </ul>
+                <p className="num pt-2.5 text-base text-muted-foreground">{picked.size} ticked</p>
               </div>
-              <ul className="max-h-72 overflow-auto rounded-md border border-border">
-                {shown.map((b) => (
-                  <li key={b.id}>
-                    <label className="flex cursor-pointer items-center gap-3 border-b border-border px-3 py-2 text-sm hover:bg-muted">
-                      <Checkbox checked={picked.has(b.id)} onCheckedChange={(v) => { const next = new Set(picked); if (v) next.add(b.id); else next.delete(b.id); setPicked(next); }} />
-                      <span className="num w-32 font-medium">{b.borewellId}</span>
-                      <span className="min-w-0 flex-1 truncate">{b.ownerName}</span>
-                      <span className="truncate text-muted-foreground">{b.area}</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
+            )}
+          </section>
+
+          <section>
+            <h2 className="pb-4 text-[34px] leading-tight">What kind of file?</h2>
+            <Choice label="Kind of file" value={format} onChange={setFormat} options={[
+              { value: "pdf", label: "PDF report", hint: "One page for each borewell, with the drawing, layers, pipes and water readings." },
+              { value: "excel", label: "Excel workbook", hint: "Every detail in sheets: borewells, soil layers, pipes and water readings." },
+            ]} />
+          </section>
+
+          <div>
+            <Button className="h-17 gap-3 rounded-[10px] px-7 text-[26px] font-extrabold font-stretch-semi-condensed [&_svg]:size-6!" disabled={!!busy || chosen.length === 0 || isPreview} onClick={run}>
+              <Download />{busy ? "Working…" : `Save ${format === "pdf" ? "PDF report" : "Excel workbook"}`}
+            </Button>
+            <div role="status" className="num mt-3.5 flex min-h-11.5 flex-wrap items-center gap-3 text-[17px] text-muted-foreground">
+              {busy ?? (chosen.length === 0 ? "Choose at least one borewell."
+                : saved ? <><span className="font-semibold wrap-anywhere text-ok">Saved to {saved}</span><Button variant="outline" onClick={() => files.open(saved).catch((e) => toast.error(String(e)))}><FolderOpen />Open it</Button></>
+                : isPreview ? "Saving files works in the StrataField app, not in the browser preview." : `${word} will be in the file.`)}
             </div>
-          )}
+          </div>
         </div>
-      </Panel>
 
-      <Panel title="2. What kind of file?">
-        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Kind of file">
-          <Choice selected={format === "pdf"} onClick={() => setFormat("pdf")} icon={<FileText />} title="PDF report" body="One page per borewell with the drawing, layers, pipes and water readings. Good for printing and sharing." />
-          <Choice selected={format === "excel"} onClick={() => setFormat("excel")} icon={<FileSpreadsheet />} title="Excel workbook" body="All details in sheets: borewells, soil layers, pipes and water readings." />
-        </div>
-      </Panel>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <Button disabled={!!busy || chosen.length === 0 || isPreview} onClick={run}>
-          <Download />{busy ? "Working…" : `Save ${format === "pdf" ? "PDF report" : "Excel workbook"} (${chosen.length} borewell${chosen.length === 1 ? "" : "s"})`}
-        </Button>
-        {busy && <span className="text-sm text-muted-foreground" role="status">{busy}</span>}
-        {chosen.length === 0 && !busy && <span className="text-sm text-muted-foreground">Choose at least one borewell.</span>}
-        {isPreview && <span className="text-sm text-muted-foreground">Saving files works in the StrataField app, not in the browser preview.</span>}
+        {first && (
+          <aside aria-label="Preview" className="deep sticky top-4 hidden w-[380px] shrink-0 rounded-[10px] bg-(--surface) p-6 xl:block">
+            <h2 className="pb-4 text-[28px] leading-tight">{format === "pdf" ? "The first page" : "The first sheet"}</h2>
+            {format === "pdf" ? <PagePreview key={first.id} id={first.id} /> : (
+              <table className="num w-full table-fixed border-collapse bg-white text-[13px] text-[#16202a] [&_td]:truncate [&_td]:border [&_td]:border-[#d5dce2] [&_td]:px-2 [&_td]:py-1.5 [&_th]:border [&_th]:border-[#d5dce2] [&_th]:bg-[#eef1f4] [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left">
+                <thead><tr><th>Owner</th><th>Area</th><th className="w-16">Depth</th><th className="w-16">Water</th></tr></thead>
+                <tbody>{chosen.slice(0, 12).map((b) => <tr key={b.id}><td>{b.ownerName}</td><td>{b.area}</td><td>{b.totalDepth}</td><td>{b.waterLevel}</td></tr>)}</tbody>
+              </table>
+            )}
+          </aside>
+        )}
       </div>
-
-      {saved && (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-ok/30 bg-ok-soft px-4 py-3 text-sm">
-          <span>Saved to <span className="num">{saved}</span></span>
-          <Button variant="outline" className="ml-auto" onClick={() => files.open(saved).catch((e) => toast.error(String(e)))}><FolderOpen />Open it</Button>
-        </div>
-      )}
     </Page>
   );
 }
 
-function Choice({ selected, onClick, title, body, icon }: { selected: boolean; onClick: () => void; title: string; body: string; icon?: React.ReactNode }) {
+/** Roughly how a borewell's page looks: its name and figures, and the same drawing the report prints. */
+function PagePreview({ id }: { id: string }) {
+  const record = useLoad(`export-preview:${id}`, () => api.borewells.get(id));
+  const r = record.data;
+  if (!r) return <div className="h-[520px] bg-white" />;
+  const b = r.borewell;
   return (
-    <button type="button" role="radio" aria-checked={selected} onClick={onClick}
-      className={cn("grid grid-cols-[auto_1fr] items-start gap-x-3 rounded-md border px-3.5 py-3 text-left [&_svg]:size-5 [&_svg]:text-primary",
-        selected ? "border-primary bg-accent" : "border-border hover:border-input")}>
-      {icon ? <span className="row-span-2 pt-0.5">{icon}</span> : <span className={cn("row-span-2 mt-1 size-4 rounded-full border-2", selected ? "border-primary bg-primary shadow-[inset_0_0_0_2px_var(--card)]" : "border-input")} />}
-      <b className="text-sm">{title}</b>
-      <span className="text-xs text-muted-foreground">{body}</span>
-    </button>
+    <div className="bg-white p-5 text-sm text-[#16202a]">
+      <p className="text-2xl leading-tight font-extrabold wrap-break-word font-stretch-semi-condensed">{b.ownerName || b.borewellId}</p>
+      <p className="mt-1 text-[#5a6774]">{[b.area, zoneName(b.project)].filter(Boolean).join(" · ")}</p>
+      <p className="num my-3 flex flex-wrap gap-x-4 border-t-2 border-[#07384a] pt-3">
+        {b.waterLevel != null && <span>Water <b>{b.waterLevel} ft</b></span>}{b.totalDepth != null && <span>Depth <b>{b.totalDepth} ft</b></span>}{b.date && <span>Lowered <b>{formatDate(b.date)}</b></span>}
+      </p>
+      {r.strata.length + r.pipes.length > 0 && <img src={`data:image/svg+xml;utf8,${encodeURIComponent(drawingSvg(r))}`} alt="The drawing in the report" className="w-full" />}
+    </div>
   );
 }

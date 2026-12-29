@@ -33,6 +33,14 @@ for a version is copied into its GitHub release notes, so write it for the peopl
   the edge.
 - **Adding locations has its own screen.** The borewells without a location come up one after
   another beside a large map.
+- **Import shows one file at a time.** The files are listed on the left, and the one you click has its
+  details and drawing beside the list. A file whose ID is already used says so in the list.
+- **Export shows what you will get.** The first page of the report, or the start of the Excel sheet, is
+  drawn beside the choices.
+- **Settings has tabs:** Backups, Phone, Zones, Soil types, Report letterhead, and Map & app. The
+  letterhead is shown as it will print while you type it. Click a soil type to change it.
+- **Activity is grouped by day**, with tabs for what was added, changed or deleted.
+- **The Recycle bin draws each deleted borewell**, so you can see which one you are bringing back.
 - **Every screen opens at its top**, not where the last one was scrolled to.
 - **A water level below the pump or the borewell no longer stops you saving.** It is shown in red,
   so a slip is easy to spot, and the borewell can be saved as it is.

@@ -14,30 +14,20 @@ export function activateOnKey(action: () => void) {
 }
 
 /**
- * The borewell drawing: depth ruler, soil layers, pipe (plain grey, screen blue with slots) and the
- * water level. Every layer can be clicked (or reached with Tab and opened with Enter) to see its details.
+ * The borewell drawing for saved pictures and PDFs: depth ruler, soil layers, pipe (plain grey, screen
+ * blue with slots) and the water level. These are read without a mouse, so each layer's name is written
+ * on the layer. The screens use `WellDrawing`.
  */
-export function BorewellProfile({
-  borewell, strata, pipes, height = 520, selectedId, onLayerClick, forPrint = false,
-}: {
+export function BorewellProfile({ borewell, strata, pipes, height }: {
   borewell: Borewell;
   strata: StrataLayer[];
   pipes: PipeSegment[];
-  height?: number;
-  selectedId?: string | null;
-  onLayerClick?: (layer: StrataLayer) => void;
-  /**
-   * For saved pictures and PDFs, which are read without a mouse: each layer's name is written on the
-   * layer, and the hover and selection outlines are left
-   * out (stylesheets do not apply there).
-   */
-  forPrint?: boolean;
+  height: number;
 }) {
   const depth = borewell.totalDepth || Math.max(1, ...strata.map((l) => l.endDepth));
   const W = 380, top = 30, H = height, bottom = top + H;
   const y = (d: number) => top + (d / depth) * H;
-  // In print the layer column is wider, since the names are written inside it.
-  const colX = 44, colW = forPrint ? 150 : 96, boreX = colX + colW + 24, boreW = 44, pipeW = 26, labX = boreX + boreW + 20;
+  const colX = 44, colW = 150, boreX = colX + colW + 24, boreW = 44, pipeW = 26;
   const px = boreX + (boreW - pipeW) / 2;
   // A mark wherever one layer ends and the next begins, so each layer's thickness can be read off.
   const ticks = [...new Set([0, ...strata.flatMap((l) => [l.startDepth, l.endDepth]), depth])].filter((d) => d >= 0 && d <= depth).sort((a, b) => a - b);
@@ -52,19 +42,7 @@ export function BorewellProfile({
   const pumpAt = borewell.pumpLowering != null && borewell.pumpLowering > 0 && borewell.pumpLowering <= depth ? borewell.pumpLowering : null;
   const pumpLabelY = pumpAt == null ? null : wl != null && Math.abs(y(pumpAt) - 4 - (waterY - 2)) < 13 ? waterY + 12 : y(pumpAt) - 4;
 
-  // Layer names share a column with the "Water … ft" and "Pump … ft" labels. Move a name above or
-  // below those labels when they would overlap, or leave it out if the layer is too thin (the popup still has it).
-  const waterLabelY = wl != null ? waterY - 2 : null;
-  const fixedLabels = [waterLabelY, pumpLabelY].filter((v) => v != null).sort((a, b) => a - b);
-  const labelY = (y1: number, h: number): number | null => {
-    if (h < 13) return null;
-    const clear = (at: number) => fixedLabels.every((f) => Math.abs(at - f) >= 13);
-    const centre = y1 + h / 2 + 4;
-    if (clear(centre)) return centre;
-    return fixedLabels.flatMap((f) => [f + 14, f - 14]).find((at) => at >= y1 + 11 && at <= y1 + h - 2 && clear(at)) ?? null;
-  };
-
-  // In print, every name is written on its own layer, clear of the water line. A thin layer gets
+  // Every name is written on its own layer, clear of the water line. A thin layer gets
   // smaller letters, down to a size that still prints clearly, so the name never moves off the layer.
   const printLabel = strata.map((l) => {
     const y1 = y(l.startDepth), h = Math.max(0, y(l.endDepth) - y1);
@@ -81,7 +59,7 @@ export function BorewellProfile({
       role="group"
       aria-label={`${borewell.borewellId}: ${strata.length} soil layers to ${depth} ft`}
     >
-      <text x={colX + colW / 2} y="16" textAnchor="middle" fontSize="11" fill="var(--muted-foreground)">{forPrint ? "STRATA" : "LAYERS"}</text>
+      <text x={colX + colW / 2} y="16" textAnchor="middle" fontSize="11" fill="var(--muted-foreground)">STRATA</text>
       <text x={boreX + boreW / 2} y="16" textAnchor="middle" fontSize="11" fill="var(--muted-foreground)">PIPE</text>
       {ticks.map((d) => (
         <g key={d}>
@@ -93,32 +71,12 @@ export function BorewellProfile({
 
       {strata.map((l) => {
         const y1 = y(l.startDepth), h = Math.max(0, y(l.endDepth) - y1);
-        const selected = l.id === selectedId;
-        const label = `${l.material}, ${l.startDepth} to ${l.endDepth} ft`;
         return (
-          <g
-            key={l.id}
-            className={onLayerClick ? "group cursor-pointer outline-none" : undefined}
-            role={onLayerClick ? "button" : undefined}
-            tabIndex={onLayerClick ? 0 : undefined}
-            aria-label={onLayerClick ? `${label}. Show details` : undefined}
-            onClick={onLayerClick ? () => onLayerClick(l) : undefined}
-            onKeyDown={onLayerClick ? activateOnKey(() => onLayerClick(l)) : undefined}
-          >
-            <title>{label}</title>
+          <g key={l.id}>
+            <title>{l.material}, {l.startDepth} to {l.endDepth} ft</title>
             <rect x={colX} y={y1} width={colW} height={h} fill={l.color} />
             <rect x={colX} y={y1} width={colW} height={h} fill={patternFill(l.pattern)} />
             <path d={`M${colX} ${y1}H${colX + colW}`} stroke="var(--pattern-ink)" />
-            {/* Hover and keyboard focus outline; stays on for the selected layer. */}
-            {!forPrint && <rect
-              x={colX + 1} y={y1 + 1} width={colW - 2} height={Math.max(0, h - 2)} fill="none" stroke="var(--primary)" strokeWidth="2.5"
-              className={selected ? "" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"}
-            />}
-            {!forPrint && labelY(y1, h) != null && (
-              <text x={labX} y={labelY(y1, h)!} fontSize="11.5" fill="var(--foreground)">
-                {l.material} <tspan fill="var(--muted-foreground)" fontSize="10" className="num">{l.startDepth}–{l.endDepth}</tspan>
-              </text>
-            )}
           </g>
         );
       })}
@@ -148,9 +106,9 @@ export function BorewellProfile({
           <text x={boreX + boreW + 22} y={waterY - 2} fontSize="11" fontWeight="600" fill="var(--water)">Water {wl} ft</text>
         </g>
       )}
-      {/* In print each name is written on its layer, with a light edge so it reads over any pattern.
+      {/* Each name is written on its layer, with a light edge so it reads over any pattern.
           Drawn after the water line, so the line passes behind a name and not through it. */}
-      {forPrint && strata.map((l, i) => (
+      {strata.map((l, i) => (
         <text key={l.id} x={colX + colW / 2} y={printLabel[i].at} textAnchor="middle" fontSize={printLabel[i].size} fontWeight="600" fill="#16202a" stroke="#ffffff" strokeWidth={printLabel[i].size >= 9 ? 3 : 1.6} strokeOpacity="0.85" strokeLinejoin="round" paintOrder="stroke">{l.material}</text>
       ))}
       {pumpAt != null && (

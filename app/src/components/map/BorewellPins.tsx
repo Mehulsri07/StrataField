@@ -136,8 +136,9 @@ export function FitBorewells({ borewells, trigger }: { borewells: Borewell[]; tr
   useEffect(() => {
     const pts = borewells.filter((b) => b.latitude != null && b.longitude != null).map((b) => [b.latitude!, b.longitude!] as [number, number]);
     // One borewell: show it with its surroundings, not right up close.
-    if (pts.length === 1) map.setView(pts[0], 13);
-    else if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
+    // Not animated: Leaflet fails if the screen is left before the zoom has finished.
+    if (pts.length === 1) map.setView(pts[0], 13, { animate: false });
+    else if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 15, animate: false });
   }, [map, borewells, trigger]);
   return null;
 }

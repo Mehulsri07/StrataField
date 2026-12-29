@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Compass, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "cn";
 import { text } from "@/text";
 import { isPhone } from "@/lib/platform";
@@ -38,6 +39,14 @@ export function PageHeader({ back, title, sub, actions, children }: { back?: Rea
 
 /** A map with a panel beside it, from edge to edge under the header. */
 export const MAP_ROW = "-mx-8 -mt-3 grid min-h-[460px] flex-1 grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]";
+
+/** Tabs along the bottom edge of the dark band, the open one standing on the page below it. Use inside `Tabs`. */
+export function BandTabs({ children, className }: { children: ReactNode; className?: string }) {
+  return <TabsList variant="line" className={cn("h-auto! flex-wrap justify-start gap-0 p-0", !isPhone && "-mb-8", isPhone && "max-w-full flex-nowrap overflow-x-auto overflow-y-hidden [scrollbar-width:none]", className)}>{children}</TabsList>;
+}
+export function BandTab(props: ComponentProps<typeof TabsTrigger>) {
+  return <TabsTrigger {...props} className={isPhone ? undefined : "h-13.5 flex-none rounded-t-lg rounded-b-none border-0 px-4.5 text-[17px] font-bold text-muted-foreground after:hidden data-active:bg-(--page)! data-active:text-(--page-foreground)! dark:text-muted-foreground"} />;
+}
 
 /** The controls in a dark band: a white search box, lists to choose from, and buttons that stay pressed. */
 export const BAND_BOX = "h-14! gap-3 rounded-lg px-4 font-medium dark:bg-transparent";
