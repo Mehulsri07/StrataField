@@ -563,7 +563,7 @@ try {
     __t.btn('Move to Recycle bin', dlg).click();
     await __t.until(() => [...document.querySelectorAll('main div')].some(d => d.innerText?.startsWith('This borewell is in the Recycle bin')), 8000);
     location.hash = '#/recycle-bin';
-    const row = await __t.until(() => [...document.querySelectorAll('main li')].find(r => r.innerText.includes('${manual.id}')));
+    const row = await __t.until(() => [...document.querySelectorAll('main [aria-label="Deleted borewells"] li')].find(r => r.innerText.includes('${manual.id}')));
     __t.btn('Restore', row).click();
     await __t.until(async () => (await __t.invoke('borewells_search', { filters: {} })).some(i => i.borewell.id === '${manual.bwid}'), 8000);
     return true;`);
@@ -604,7 +604,7 @@ try {
   const purged = await page(`
     await __t.invoke('borewell_delete', { id: '${manual.bwid}' });
     location.hash = '#/borewells'; await __t.wait(200); location.hash = '#/recycle-bin';
-    const row = await __t.until(() => [...document.querySelectorAll('main li')].find(r => r.innerText.includes('${manual.id}')));
+    const row = await __t.until(() => [...document.querySelectorAll('main [aria-label="Deleted borewells"] li')].find(r => r.innerText.includes('${manual.id}')));
     __t.btn('Delete for good', row).click();
     const dlg = await __t.until(() => document.querySelector('[role="dialog"]'));
     __t.btn('Delete for good', dlg).click();
