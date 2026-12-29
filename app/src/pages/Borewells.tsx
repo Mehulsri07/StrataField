@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { BorewellListItem, SearchFilters, StrataLayer } from "@strata/core";
 import { missingDetails } from "@strata/core";
-import { ArrowDown, ArrowUp, ChevronDown, FileText, Plus, Search, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, FileText, Plus, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +12,7 @@ import { BAND_BOX, BandSearch, bandToggle, Page, PageHeader } from "@/components
 import { BorewellStatus } from "@/components/app/BorewellStatus";
 import { LIST_SEARCH_KEY } from "@/components/app/nav";
 import { StrataStrip } from "@/components/geology/patterns";
-import { FieldRecords } from "@/components/app/FieldRecords";
+import { FieldRecords, PhoneRow } from "@/components/app/FieldRecords";
 import { WellDrawing } from "@/components/geology/WellDrawing";
 import { useLayerPopup } from "@/components/geology/useLayerPopup";
 import { api, isPreview } from "@/lib/api";
@@ -113,12 +113,7 @@ export function Borewells() {
   const nothingYet = total.data?.length === 0;
 
   const searchProps = { ref: searchRef, value: query, onChange: (e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value), placeholder: text.pages.borewells.search };
-  const search = isPhone ? (
-    <div className="relative w-full">
-      <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-      <Input type="search" aria-label="Search borewells" className="pl-10" {...searchProps} />
-    </div>
-  ) : <BandSearch label="Search borewells" {...searchProps} />;
+  const search = <BandSearch label="Search borewells" {...searchProps} />;
   const showMore = shown.length < sorted.length && (
     <Button variant="outline" onClick={() => setPage({ key: listKey, rows: shownCount + PAGE })}>
       Show {Math.min(PAGE, sorted.length - shown.length)} more
@@ -126,44 +121,41 @@ export function Borewells() {
   );
   const showing = <>Showing {shown.length} of {sorted.length === total.data?.length ? sorted.length : `${sorted.length} found (${total.data?.length ?? "…"} in all)`}</>;
 
-  if (isPhone) {
-    return (
-      <Page>
-        <PageHeader title={text.pages.borewells.title} sub={text.pages.borewells.phoneSub} />
-        <FieldRecords />
-        <section className="min-w-0 rounded-md border border-border">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-            {search}
-            {filtered && <Button variant="ghost" onClick={clear}><X />Clear filters</Button>}
-          </div>
-          {rows.error && <p className="px-4 py-3 text-sm text-destructive">{rows.error}</p>}
-          <ul className="divide-y divide-border">
-            {shown.map(({ borewell: b, strata }) => (
-              <li key={b.id}>
-                <Link to={`/borewell/${b.id}`} className="grid gap-1.5 px-4 py-3 active:bg-muted">
-                  <span className="flex items-baseline gap-2">
-                    <span className="num truncate font-medium text-primary">{b.borewellId}</span>
-                    <span className="num ml-auto shrink-0 text-xs text-muted-foreground">{text.pages.borewells.depths(b.totalDepth, b.waterLevel)}</span>
-                  </span>
-                  <span className="truncate text-sm">{[b.ownerName, b.area].filter(Boolean).join(" · ") || "—"}</span>
-                  {strata.length > 0 && <StrataStrip strata={strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} />}
-                </Link>
-              </li>
-            ))}
-            {!rows.loading && sorted.length === 0 && (
-              <li className="px-4 py-10 text-center text-sm text-muted-foreground">{nothingYet ? text.pages.borewells.phoneEmpty : text.pages.borewells.noMatch}</li>
-            )}
-          </ul>
-          <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-xs text-muted-foreground">{showing}{showMore}</div>
-        </section>
-      </Page>
-    );
-  }
-
   const all = total.data?.length;
   const count = all == null ? text.pages.borewells.title : filtered ? `${sorted.length} of ${text.status.borewells(all)}` : text.status.borewells(all);
   const chosen = sorted.find((i) => i.borewell.id === chosenId) ?? sorted[0];
   const deepest = Math.max(100, ...shown.map((i) => i.borewell.totalDepth ?? 0));
+
+  if (isPhone) {
+    return (
+      <Page className="gap-0">
+        <PageHeader title={count}>
+          <div className="mt-4 grid gap-2">
+            {search}
+            {filtered && <Button variant="ghost" className="justify-self-start px-2" onClick={clear}><X />Clear filters</Button>}
+          </div>
+        </PageHeader>
+        <FieldRecords />
+        {rows.error && <p className="py-4 text-base text-destructive">{rows.error}</p>}
+        <ul className="-mx-4">
+          {shown.map(({ borewell: b, strata }) => (
+            <li key={b.id} className="border-b border-border [contain-intrinsic-size:auto_130px] [content-visibility:auto]">
+              <Link to={`/borewell/${b.id}`} className="block px-4 pt-3.5 pb-4.5 active:bg-muted">
+                <PhoneRow name={b.ownerName || b.borewellId} place={b.area || zoneName(b.project) || b.borewellId} water={b.waterLevel} depth={b.totalDepth} />
+                {strata.length > 0 && <StrataStrip strata={strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} height={26} className="mt-2.5"
+                  width={Math.max(24, Math.round(((b.totalDepth ?? 0) / deepest) * (window.innerWidth - 32)))} />}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {!rows.loading && sorted.length === 0 && (
+          <p className="py-12 text-center text-[26px] leading-tight font-extrabold text-balance font-stretch-semi-condensed">{nothingYet ? text.pages.borewells.phoneEmpty : text.pages.borewells.noMatch}</p>
+        )}
+        {showMore && <div className="grid gap-3 pt-5 text-center text-base text-muted-foreground">{showing}{showMore}</div>}
+      </Page>
+    );
+  }
+
   const open = (id: string) => navigate(`/borewell/${id}`);
   /** Beside the list there is room to look at a borewell first; the dark row, or any row on a small window, opens it. */
   const pick = (id: string) => (id !== chosen?.borewell.id && window.matchMedia(BESIDE).matches ? setChosenId(id) : open(id));

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { FieldRecord } from "@strata/core";
 import { api } from "@/lib/api";
@@ -19,33 +19,45 @@ export function FieldRecords() {
   }, [recorded.data, copy.data, bump]);
 
   const records = recorded.data ?? [];
+  const unsent = records.filter((r) => r.status === "unsent"), sent = records.filter((r) => r.status === "sent");
+  if (recorded.error) return <p className="py-4 text-base text-destructive">{recorded.error}</p>;
   return (
-    <>
-      {recorded.error && <p className="text-sm text-destructive">{recorded.error}</p>}
-      <Records title={text.phone.unsent} records={records.filter((r) => r.status === "unsent")} />
-      <Records title={text.phone.sent} records={records.filter((r) => r.status === "sent")} />
-    </>
+    <div className="-mx-4 bg-water-ink/10 empty:hidden">
+      {unsent.length > 0 && <Records title={text.phone.unsent(unsent.length)} records={unsent} action={<Link to="/more" className="py-2 text-[17px] font-semibold text-primary underline underline-offset-4">Sync</Link>} />}
+      {sent.length > 0 && <Records title={text.phone.sent(sent.length)} records={sent} />}
+    </div>
   );
 }
 
-function Records({ title, records }: { title: (n: number) => string; records: FieldRecord[] }) {
-  if (!records.length) return null;
+function Records({ title, records, action }: { title: string; records: FieldRecord[]; action?: ReactNode }) {
   return (
-    <section className="min-w-0 rounded-md border border-border">
-      <h2 className="border-b border-border px-4 py-3 text-sm font-medium">{title(records.length)}</h2>
-      <ul className="divide-y divide-border">
+    <section className="border-b border-border px-4 py-2">
+      <div className="flex min-h-11 items-center gap-3"><h2 className="min-w-0 flex-1 text-[17px] font-semibold font-stretch-normal">{title}</h2>{action}</div>
+      <ul>
         {records.map(({ id, borewell: b }) => (
-          <li key={id}>
-            <Link to={`/field/${id}`} className="grid gap-1.5 px-4 py-3 active:bg-muted">
-              <span className="flex items-baseline gap-2">
-                <span className="num truncate font-medium text-primary">{b.borewellId}</span>
-                <span className="num ml-auto shrink-0 text-xs text-muted-foreground">{text.pages.borewells.depths(b.totalDepth ?? null, b.waterLevel ?? null)}</span>
-              </span>
-              <span className="truncate text-sm">{[b.ownerName, b.area].filter(Boolean).join(" · ") || "—"}</span>
+          <li key={id} className="border-t border-border">
+            <Link to={`/field/${id}`} className="block py-3 active:opacity-70">
+              <PhoneRow name={b.ownerName || b.borewellId} place={b.area || b.borewellId} water={b.waterLevel} depth={b.totalDepth} />
             </Link>
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/** A borewell in the phone's list: whose it is and where, with the water level large on the right. */
+export function PhoneRow({ name, place, water, depth }: { name: string; place: string; water?: number | null; depth?: number | null }) {
+  return (
+    <span className="flex gap-3">
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-[25px] leading-[1.1] font-extrabold wrap-anywhere font-stretch-semi-condensed">{name}</span>
+        <span className="mt-0.5 block truncate text-base text-muted-foreground">{place}</span>
+      </span>
+      <span className="num text-right whitespace-nowrap">
+        <span className="text-[34px] leading-[0.9] font-extrabold font-stretch-semi-condensed text-water-ink">{water ?? "—"}{water != null && <span className="text-[17px]"> ft</span>}</span>
+        {depth != null && <span className="mt-0.5 block text-[15px] text-muted-foreground">of {depth} ft</span>}
+      </span>
+    </span>
   );
 }

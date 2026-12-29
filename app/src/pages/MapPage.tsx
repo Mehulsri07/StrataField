@@ -3,8 +3,9 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Map as LeafletMap } from "leaflet";
 import type { Borewell, BorewellListItem, StrataLayer } from "@strata/core";
 import { isRecentWater, recentCutoff, waterColour, waterPoints } from "@strata/core";
-import { Droplets, Layers, MapPin, Maximize, X } from "lucide-react";
+import { Layers, MapPin, Maximize, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PhoneRow } from "@/components/app/FieldRecords";
 import { BAND_BOX, BandSearch, bandToggle, LoadError, MAP_ROW, Page, PageHeader } from "@/components/app/Page";
 import { BaseMap } from "@/components/map/BaseMap";
 import { BorewellPins, FitBorewells } from "@/components/map/BorewellPins";
@@ -17,7 +18,6 @@ import { formatDate } from "@/lib/format";
 import { text } from "@/text";
 import { cn } from "cn";
 import { isPhone } from "@/lib/platform";
-import { Input } from "@/components/ui/input";
 
 export function MapPage() {
   const navigate = useNavigate();
@@ -52,30 +52,30 @@ export function MapPage() {
 
   if (isPhone) {
     return (
-      <div className="relative h-full">
+      <div className="relative h-full [&_.leaflet-control-zoom]:hidden">
         <BaseMap onReady={setMap}>
           {showWater && <WaterLayer points={points} />}
-          <BorewellPins borewells={borewells} selectedId={selectedId} onSelect={(b) => setSelectedId(b.id)} />
+          <BorewellPins borewells={borewells} levels={showWater} selectedId={selectedId} onSelect={(b) => setSelectedId(b.id)} />
           <FitBorewells borewells={toFit} trigger={fit} />
         </BaseMap>
-        <div className="absolute top-3 right-3 left-14 z-[600] grid gap-1">
-          <div className="rounded-md bg-card shadow-panel"><Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={text.pages.map.phoneSearch} aria-label={text.pages.map.phoneSearch} className="h-11" /></div>
+        <div className="absolute inset-x-3 top-3 z-[600] grid gap-2">
+          <div className="rounded-lg shadow-panel"><BandSearch label={text.pages.map.phoneSearch} placeholder="Owner, area or ID" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
           {matches.length > 0 && (
-            <ul className="overflow-hidden rounded-md border border-input bg-card shadow-panel">
+            <ul className="overflow-hidden rounded-lg bg-card shadow-panel">
               {matches.map((b) => (
-                <li key={b.id}>
-                  <button type="button" onClick={() => goTo(b)} className="grid min-h-12 w-full px-3 py-2 text-left active:bg-muted">
-                    <span className="num text-sm font-medium">{b.borewellId}</span>
-                    <span className="truncate text-xs text-muted-foreground">{[b.ownerName, b.area].filter(Boolean).join(" · ")}</span>
+                <li key={b.id} className="border-b border-border last:border-0">
+                  <button type="button" onClick={() => goTo(b)} className="block min-h-14 w-full px-4 py-2 text-left active:bg-muted">
+                    <span className="block truncate text-xl leading-tight font-extrabold font-stretch-semi-condensed">{b.ownerName || b.borewellId}</span>
+                    <span className="block truncate text-[15px] text-muted-foreground">{[b.area, b.ownerName && b.borewellId].filter(Boolean).join(", ")}</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" className="shadow-panel" variant={showWater ? "default" : "outline"} aria-pressed={showWater} onClick={() => setShowWater((v) => !v)}><Droplets />{text.pages.map.water}</Button>
-            <Button size="sm" className="bg-card shadow-panel" variant="outline" onClick={() => setFit((n) => n + 1)}><Maximize />Show all</Button>
-            <WaterPeriod size="sm" className="bg-card shadow-panel" />
+            <Button size="sm" className={cn("h-11 shadow-panel", !showWater && "bg-card")} variant={showWater ? "default" : "outline"} aria-pressed={showWater} onClick={() => setShowWater((v) => !v)}>{text.pages.map.water}</Button>
+            <Button size="sm" className="h-11 bg-card shadow-panel" variant="outline" onClick={() => setFit((n) => n + 1)}><Maximize />Show all</Button>
+            <WaterPeriod size="sm" className="h-11! border border-input bg-card font-medium shadow-panel" />
           </div>
         </div>
         {selected && <SelectedCard item={selected} onClose={() => setSelectedId(null)} onOpen={() => navigate(`/borewell/${selected.borewell.id}`)} onLayer={(l) => showLayer(l)} />}
@@ -196,21 +196,14 @@ function SelectedCard({ item, onClose, onOpen, onLayer }: {
 }) {
   const b = item.borewell;
   return (
-    <div className="absolute inset-x-0 bottom-0 z-[700] grid grid-cols-1 gap-2.5 rounded-t-md border border-input bg-card p-4 text-sm shadow-panel" role="dialog" aria-label={`${b.borewellId} details`}>
-      <div className="flex items-start gap-2">
-        <div className="min-w-0">
-          <div className="num font-medium text-primary">{b.borewellId}</div>
-          <div className="truncate">{b.ownerName || "Owner not entered"} · {b.area || b.city}</div>
-        </div>
-        <Button variant="ghost" size="icon-sm" className="ml-auto -mt-1 -mr-1" onClick={onClose} aria-label={text.actions.close}><X /></Button>
+    <div className="deep absolute inset-x-3 bottom-3 z-[700] grid grid-cols-1 gap-3.5 rounded-[10px] bg-(--surface) p-4 shadow-panel" role="dialog" aria-label={`${b.borewellId} details`}>
+      <div className="flex items-start gap-1.5">
+        <div className="min-w-0 flex-1"><PhoneRow name={b.ownerName || b.borewellId} place={b.area || b.city} water={b.waterLevel} depth={b.totalDepth} /></div>
+        <Button variant="ghost" size="icon" className="-mt-2 -mr-2.5" onClick={onClose} aria-label={text.actions.close}><X /></Button>
       </div>
-      {item.strata.length > 0 && <StrataStrip strata={item.strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} width={320} onLayerClick={onLayer} />}
-      <dl className="grid grid-cols-2 gap-1">
-        <dt className="text-muted-foreground">Total depth</dt><dd className="num text-right">{b.totalDepth != null ? `${b.totalDepth} ft` : "—"}</dd>
-        <dt className="text-muted-foreground">Water level</dt><dd className="num text-right">{b.waterLevel != null ? <>{b.waterLevel} ft{b.waterLevelOn && <span className="block text-xs text-muted-foreground">on {formatDate(b.waterLevelOn)}</span>}</> : "—"}</dd>
-      </dl>
-      {b.locationSource === "address" && <p className="text-xs text-muted-foreground">Location is approximate (from the address).</p>}
-      <Button onClick={onOpen}>{text.actions.openBorewell}</Button>
+      {item.strata.length > 0 && <StrataStrip strata={item.strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} width={window.innerWidth - 56} height={28} onLayerClick={onLayer} />}
+      {b.locationSource === "address" && <p className="text-[15px] text-muted-foreground">Location is approximate (from the address).</p>}
+      <Button size="lg" onClick={onOpen}>{text.actions.openBorewell}</Button>
     </div>
   );
 }

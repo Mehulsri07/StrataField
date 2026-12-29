@@ -101,7 +101,7 @@ export function BorewellDetail() {
             <Level label="Total depth" value={b.totalDepth} className="bg-muted" />
           </>}
         >
-          <div className={cn("flex flex-wrap-reverse items-end gap-x-6", isPhone ? "mt-4" : "mt-8 -mb-8")}>
+          <div className={cn("flex flex-wrap-reverse items-end gap-x-6", isPhone ? "mt-5 -mb-5" : "mt-8 -mb-8")}>
             <BandTabs className="mb-0">
               <BandTab value="overview">Borewell</BandTab>
               <BandTab value="water">Water ({r.waterReadings.length})</BandTab>
@@ -209,7 +209,7 @@ export function BorewellDetail() {
             <ol className="divide-y divide-border">
               {r.history.map((h) => (
                 <li key={h.id} className="flex items-baseline gap-4 py-3 text-base first:pt-0">
-                  <span className="w-44 shrink-0 text-muted-foreground">{formatWhen(h.changedAt)}</span>
+                  <span className={cn("shrink-0 text-muted-foreground", isPhone ? "w-24" : "w-44")}>{formatWhen(h.changedAt)}</span>
                   <span className="min-w-0 wrap-break-word">{h.summary}</span>
                 </li>
               ))}
@@ -235,7 +235,17 @@ function Pipes({ record: r }: { record: BorewellRecord }) {
   const round = (n: number) => Math.round(n * 10) / 10;
   return (
     <>
-      <Table className="-mt-3 text-base">
+      {isPhone ? <>
+        <div className="flex gap-2.5">
+          {kinds.map(({ kind, feet }) => (
+            <div key={kind} className="flex flex-1 items-center gap-3 rounded-lg bg-muted p-3.5 text-base">
+              <PipeSwatch kind={kind} size={40} />
+              <span>{kind === "plain" ? "Plain" : "Screen"}<strong className="num block text-[32px] leading-none font-extrabold font-stretch-semi-condensed">{round(feet / 10)}</strong></span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-2.5 text-base text-muted-foreground">Counted in 10 ft pipes.</p>
+      </> : <Table className="-mt-3 text-base">
         <TableHeader><TableRow><TableHead className="pl-0">Type</TableHead><TableHead className="text-right">Length</TableHead><TableHead className="pr-0 text-right">Pipes</TableHead></TableRow></TableHeader>
         <TableBody>
           {kinds.map(({ kind, feet }) => (
@@ -246,7 +256,7 @@ function Pipes({ record: r }: { record: BorewellRecord }) {
             </TableRow>
           ))}
         </TableBody>
-      </Table>
+      </Table>}
       <details className="mt-2 text-base">
         <summary className="flex min-h-10 w-fit cursor-pointer items-center font-semibold text-primary underline underline-offset-4">Every piece ({r.pipes.length})</summary>
         <ul className="divide-y divide-border">
@@ -402,7 +412,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 /** The two figures that matter most, in the header. */
 function Level({ label, value, className }: { label: string; value: number | null; className: string }) {
   return (
-    <div className={cn("min-w-[170px] flex-auto rounded-lg px-5 pt-4 pb-4.5 text-base font-medium", className)}>
+    <div className={cn("flex-auto rounded-lg text-base font-medium", isPhone ? "min-w-0 basis-0 px-3.5 pt-2.5 pb-3" : "min-w-[170px] px-5 pt-4 pb-4.5", className)}>
       {label}
       <div className="num mt-1 text-[clamp(48px,5vw,72px)] leading-[0.92] font-black tracking-tight whitespace-nowrap font-stretch-semi-condensed">{value ?? "—"}{value != null && <span className="text-2xl font-extrabold"> ft</span>}</div>
     </div>

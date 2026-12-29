@@ -1,6 +1,7 @@
 import type { Material, PipeSegment, StrataLayer } from "@strata/core";
 import { checkLayers, checkPipes, parseNumber, type Issue } from "@strata/core";
-import { Plus, Trash2, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -82,7 +83,13 @@ export function LayersEditor({ layers, pipes, onChange, materials, totalDepth }:
   const setLayer = (i: number, patch: Partial<LayerRow>) => setLayers(layers.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const setPipe = (i: number, patch: Partial<PipeRow>) => setPipes(pipes.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const lastEnd = (rows: { end: string }[]) => (rows.length ? rows[rows.length - 1].end : "0");
-  const addLayer = (materialId: string) => setLayers([...layers, { key: newKey(), start: lastEnd(layers), end: "", materialId, remarks: "", waterBearing: false }]);
+  /** On the phone only the layer being filled in is open; the others are one line each. */
+  const [open, setOpen] = useState<string | null>(null);
+  const addLayer = (materialId: string) => {
+    const key = newKey();
+    setOpen(key);
+    setLayers([...layers, { key, start: lastEnd(layers), end: "", materialId, remarks: "", waterBearing: false }]);
+  };
   const addPipe = (kind: PipeRow["kind"]) => setPipes([...pipes, { key: newKey(), start: lastEnd(pipes), end: "", kind }]);
   /** Pipes come 10 ft long. */
   const pieces = (rows: PipeRow[]) => Math.round(rows.reduce((sum, r) => sum + Math.max(0, (parseNumber(r.end) ?? 0) - (parseNumber(r.start) ?? 0)), 0)) / 10;
@@ -101,7 +108,7 @@ export function LayersEditor({ layers, pipes, onChange, materials, totalDepth }:
     <div className="grid min-w-0 gap-11">
       <Panel title="Soil layers">
         {layers.length === 0 ? <p className="text-lg text-muted-foreground">No layers yet. Choose the first soil below, starting at the ground.</p> : (
-          <div className="overflow-x-auto pb-1">
+          <div className={cn(!isPhone && "overflow-x-auto pb-1")}>
             <div className={cn(!isPhone && "min-w-[590px]")}>
               {!isPhone && (
                 <div aria-hidden="true" className={cn("grid items-end gap-x-2 border-b-[5px] border-foreground pb-2 text-[15px] font-medium text-muted-foreground", cols)}>
@@ -110,8 +117,18 @@ export function LayersEditor({ layers, pipes, onChange, materials, totalDepth }:
               )}
               {layers.map((r, i) => {
                 const soil = materials.find((m) => m.id === r.materialId);
+                if (isPhone && soil && r.start && r.end && open !== r.key) {
+                  return (
+                    <button key={r.key} type="button" aria-expanded="false" onClick={() => setOpen(r.key)} className="flex min-h-13.5 w-full items-center gap-3 border-b border-border py-1 text-left text-base">
+                      <MaterialSwatch color={soil.color} pattern={soil.pattern} size={44} />
+                      <span className="min-w-0 flex-1 text-[22px] leading-tight font-extrabold font-stretch-semi-condensed">{soil.name}</span>
+                      <span className="num whitespace-nowrap">{r.start} to {r.end}</span>
+                      <ChevronDown className="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </button>
+                  );
+                }
                 return (
-                  <div key={r.key} className={cn("grid items-center border-b border-border", cols, isPhone ? "gap-2 py-3" : "h-17 gap-x-2")}>
+                  <div key={r.key} onFocusCapture={() => setOpen(r.key)} className={cn("grid items-center border-b border-border", cols, isPhone ? "-mx-4 gap-2 bg-muted px-4 py-3" : "h-17 gap-x-2")}>
                     {!isPhone && (
                       <svg className="-mb-px h-[calc(100%+1px)] w-full self-stretch" aria-hidden="true">
                         <rect width="100%" height="100%" fill={soil?.color ?? "var(--muted)"} />
@@ -138,10 +155,10 @@ export function LayersEditor({ layers, pipes, onChange, materials, totalDepth }:
         )}
         <IssueList issues={visibleLayerIssues} onFillGap={fillGap} />
         <h3 className="mt-6 mb-3 text-[23px] leading-tight font-extrabold font-stretch-semi-condensed">{layers.length ? `Add a layer from ${lastEnd(layers) || "?"} ft` : "First layer, from 0 ft"}</h3>
-        <div className="flex flex-wrap gap-2.5">
+        <div className={cn("gap-2.5", isPhone ? "grid grid-cols-2" : "flex flex-wrap")}>
           {materials.map((m) => (
             <button key={m.id} type="button" onClick={() => addLayer(m.id)} aria-label={`Add ${m.name}`}
-              className="flex h-13 items-center gap-2.5 rounded-lg border-2 border-edge pr-4 pl-1.5 text-base font-bold hover:border-foreground">
+              className="flex h-13 items-center gap-2.5 rounded-lg border-2 border-edge pr-2 pl-1.5 text-left text-base leading-tight font-bold hover:border-foreground md:pr-4">
               <MaterialSwatch color={m.color} pattern={m.pattern} size={36} />{m.name}
             </button>
           ))}
@@ -150,7 +167,7 @@ export function LayersEditor({ layers, pipes, onChange, materials, totalDepth }:
 
       <Panel title="Pipes">
         {pipes.length === 0 ? <p className="text-lg text-muted-foreground">No pipes yet.</p> : (
-          <div className="overflow-x-auto pb-1">
+          <div className={cn(!isPhone && "overflow-x-auto pb-1")}>
             <div className={cn(!isPhone && "min-w-[560px] border-t-[5px] border-foreground")}>
               {pipes.map((r, i) => (
                 <div key={r.key} className={cn("grid items-center gap-2 border-b border-border", isPhone ? "grid-cols-[72px_72px_1fr_auto] py-3" : "h-17 grid-cols-[36px_76px_76px_minmax(190px,1fr)_84px_40px]")}>

@@ -41,6 +41,11 @@ for a version is copied into its GitHub release notes, so write it for the peopl
   letterhead is shown as it will print while you type it. Click a soil type to change it.
 - **Activity is grouped by day**, with tabs for what was added, changed or deleted.
 - **The Recycle bin draws each deleted borewell**, so you can see which one you are bringing back.
+- **The phone has the new look too.** The Borewells list shows the owner first, with the water level
+  large and the soil under it. The borewells not sent to the computer yet are at the top. The map
+  shows the chosen borewell in a panel at the bottom.
+- **Recording on the phone is quicker.** Use my position is the first button, Back and Next stay at
+  the bottom of the screen, and each finished layer closes to one line; tap it to change it.
 - **Every screen opens at its top**, not where the last one was scrolled to.
 - **A water level below the pump or the borewell no longer stops you saving.** It is shown in red,
   so a slip is easy to spot, and the borewell can be saved as it is.
