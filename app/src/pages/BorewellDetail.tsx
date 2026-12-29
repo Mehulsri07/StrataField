@@ -1,9 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { BorewellRecord, StrataLayer, WaterReading } from "@strata/core";
-import { describeLayer } from "@strata/core";
 import { toast } from "sonner";
-import { FileSpreadsheet, FileText, File as FileIcon, ImagePlus, Layers, Map as MapIcon, Paperclip, Pencil, RotateCcw, Trash2, Undo2 } from "lucide-react";
+import { ChevronLeft, Download, FileSpreadsheet, FileText, File as FileIcon, ImagePlus, Layers, Map as MapIcon, Paperclip, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,16 +13,20 @@ import { Chip } from "@/components/app/Chip";
 import { BorewellStatus, locationSourceText } from "@/components/app/BorewellStatus";
 import { useConfirm } from "@/components/app/Confirm";
 import { LIST_SEARCH_KEY } from "@/components/app/nav";
-import { BorewellProfile, activateOnKey } from "@/components/geology/BorewellProfile";
-import { MaterialSwatch, PipeSwatch } from "@/components/geology/patterns";
+import { BaseMap } from "@/components/map/BaseMap";
+import { BorewellPins } from "@/components/map/BorewellPins";
+import { WellDrawing } from "@/components/geology/WellDrawing";
+import { PipeSwatch } from "@/components/geology/patterns";
 import { useLayerPopup } from "@/components/geology/useLayerPopup";
 import { api, files, isPreview } from "@/lib/api";
 import { useDataVersion, useLoad } from "@/lib/data";
 import { columnPipeText, formatDate, formatWhen, pumpText, zoneName } from "@/lib/format";
 import { parseNumber, TUBEWELL_TYPES } from "@strata/core";
-import { text } from "@/text";
+import { saveReport } from "@/lib/saveReport";
+import { cn } from "cn";
 import { isPhone } from "@/lib/platform";
 
+const BIG = "h-11.5 px-4 text-[15px]";
 const METHOD: Record<string, string> = { ROTARY: "Rotary", DTH: "DTH (down-the-hole)", MANUAL: "Manual", UNKNOWN: "Not known" };
 
 export function BorewellDetail() {
@@ -70,15 +73,6 @@ export function BorewellDetail() {
     navigate(kept ? `/borewells?${kept}` : "/borewells");
   };
 
-  const makeReport = async () => {
-    try {
-      const { buildReport, fileName, saveFile } = await import("@/lib/exporting");
-      const path = await saveFile(`${fileName(b.borewellId)}.pdf`, "pdf", await buildReport([r]));
-      if (path) toast.success("Report saved", { action: { label: "Open", onClick: () => files.open(path).catch((e) => toast.error(String(e))) } });
-    } catch (e) {
-      toast.error(String(e));
-    }
-  };
   const savePicture = async () => {
     try {
       const { drawingPng, fileName, saveFile } = await import("@/lib/exporting");
@@ -89,156 +83,135 @@ export function BorewellDetail() {
     }
   };
 
+  const place = [b.area, zoneName(b.project), b.ownerName && b.borewellId].filter(Boolean).join(" · ");
+  const drawn = r.strata.length > 0 || r.pipes.length > 0;
+  const add = (label: string, step: string) => isPhone ? "—" : <Link to={`/borewell/${b.id}/edit?step=${step}`} className="text-primary underline underline-offset-4">{label}</Link>;
+
   return (
-    <Page>
-      <PageHeader
-        title={<><span className="num">{b.borewellId}</span>{b.ownerName && <> · {b.ownerName}</>}</>}
-        sub={<>{zoneName(b.project)} · {[b.area, b.city].filter(Boolean).join(", ")}{b.date && <> · tubewell lowered {formatDate(b.date)}</>}</>}
-        actions={
-          b.deletedAt || isPhone ? null : (
-            <>
-              <Button variant="outline" render={<Link to={`/borewell/${b.id}/edit`} />}><Pencil />Edit details</Button>
-              <Button variant="outline" render={<Link to={`/borewell/${b.id}/layers`} />}><Layers />Edit layers &amp; pipes</Button>
-              <Button disabled={isPreview} onClick={makeReport}><FileText />Make PDF report</Button>
-              <Button variant="ghost" className="text-destructive" onClick={moveToBin} aria-label="Move to Recycle bin"><Trash2 /></Button>
-            </>
-          )
-        }
-      />
+    <Page className="max-w-[1464px]">
+      <Tabs defaultValue="overview" className="gap-0">
+        <PageHeader
+          back={<Button variant="link" className="-ml-1 h-8 px-1 text-base font-medium" onClick={backToList}><ChevronLeft />Back to Borewells</Button>}
+          title={b.ownerName || b.borewellId}
+          sub={<>
+            {place}
+            <span className="mt-1 block empty:hidden"><BorewellStatus borewell={b} strata={r.strata} /></span>
+          </>}
+          actions={<>
+            <Level label="Water level" value={b.waterLevel} className="bg-gauge text-white" />
+            <Level label="Total depth" value={b.totalDepth} className="bg-muted" />
+          </>}
+        >
+          <div className={cn("flex flex-wrap-reverse items-end gap-x-6", isPhone ? "mt-4" : "mt-8 -mb-8")}>
+            <TabsList variant="line" className={cn("h-auto! gap-0 p-0", isPhone && "max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]")}>
+              <Tab value="overview">Borewell</Tab>
+              <Tab value="water">Water ({r.waterReadings.length})</Tab>
+              {!isPhone && <Tab value="photos">Photos ({r.photos.length})</Tab>}
+              {!isPhone && <Tab value="files">Files ({r.files.length})</Tab>}
+              <Tab value="history">History</Tab>
+            </TabsList>
+            {!b.deletedAt && !isPhone && (
+              <div className="ml-auto flex flex-wrap gap-2.5 pb-3.5">
+                <Button className={BIG} variant="outline" render={<Link to={`/borewell/${b.id}/edit`} />}><Pencil />Edit details</Button>
+                <Button className={BIG} variant="outline" render={<Link to={`/borewell/${b.id}/layers`} />}><Layers />Edit layers</Button>
+                <Button className={BIG} disabled={isPreview} onClick={() => saveReport(r)}><FileText />Make PDF report</Button>
+                <Button className="size-11.5" variant="ghost" onClick={moveToBin} aria-label="Move to Recycle bin"><Trash2 /></Button>
+              </div>
+            )}
+          </div>
+        </PageHeader>
 
-      {b.deletedAt && (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-warn/40 bg-warn-soft px-4 py-3 text-sm">
-          <Trash2 className="size-4 text-warn" aria-hidden="true" />
-          <span>This borewell is in the Recycle bin (moved {formatWhen(b.deletedAt)}).</span>
-          <Button className="ml-auto" variant="outline" onClick={() => run(() => api.borewells.restore(b.id), `${b.borewellId} restored`)}><RotateCcw />Restore</Button>
-        </div>
-      )}
+        {b.deletedAt && (
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md bg-warn-soft px-4 py-3 text-base">
+            <Trash2 className="size-4.5 text-warn" aria-hidden="true" />
+            <span>This borewell is in the Recycle bin (moved {formatWhen(b.deletedAt)}).</span>
+            <Button className={cn(BIG, "ml-auto")} variant="outline" onClick={() => run(() => api.borewells.restore(b.id), `${b.borewellId} restored`)}><RotateCcw />Restore</Button>
+          </div>
+        )}
 
-      <Tabs defaultValue="overview">
-        <TabsList variant="line" className={isPhone ? "max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]" : undefined}>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="layers">Layers &amp; pipes ({r.strata.length})</TabsTrigger>
-          <TabsTrigger value="water">Water ({r.waterReadings.length})</TabsTrigger>
-          {!isPhone && <TabsTrigger value="photos">Photos ({r.photos.length})</TabsTrigger>}
-          {!isPhone && <TabsTrigger value="files">Files ({r.files.length})</TabsTrigger>}
-          <TabsTrigger value="history">History</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="pt-4">
-          <div className="grid items-start gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1fr)_400px]">
-            <div className="grid min-w-0 gap-x-10 gap-y-7">
-              <Panel title="Borewell details" actions={<BorewellStatus borewell={b} strata={r.strata} />}>
-                <dl className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-5 gap-y-4">
-                  <Fact label="Total depth" value={b.totalDepth} unit="ft" />
-                  <Fact label="Water level" value={b.waterLevel} unit="ft" />
-                  {b.dynamicWaterLevel != null && <Fact label="Water level while pumping" value={b.dynamicWaterLevel} unit="ft" />}
-                  <Fact label="Hole size" value={b.boreDia} unit="inch" />
-                  <Fact label="Pipe size" value={b.pipeDia} unit="inch" />
-                  <FactText label="Drilling method">{b.drillingMethod ? METHOD[b.drillingMethod] : "—"}</FactText>
-                  {pumpText({ ...b, pumpType: "" }) && <FactText label="Pump">{pumpText({ ...b, pumpType: "" })}</FactText>}
-                  {b.pumpType && <FactText label="Pump type">{b.pumpType}</FactText>}
-                  {b.pumpLowering != null && <Fact label="Pump lowered to" value={b.pumpLowering} unit="ft" />}
-                  {columnPipeText(b) && <FactText label="Column pipe">{columnPipeText(b)}</FactText>}
-                  <FactText label="Tubewell type">{TUBEWELL_TYPES[b.tubewellType]}</FactText>
-                  <FactText label="Tubewell lowering date">{b.date ? formatDate(b.date) : "—"}</FactText>
-                  <FactText label="Zone">{zoneName(b.project)}</FactText>
-                  <FactText label="Added by">{b.importMethod === "excel" ? `Excel file${b.importSource ? ` (${b.importSource})` : ""}` : b.importMethod === "legacy" ? "The older StrataField" : "Typed in"}</FactText>
-                </dl>
-                {b.remarks && <p className="mt-4 border-t border-border pt-3 text-sm"><span className="text-muted-foreground">Notes: </span>{b.remarks}</p>}
-              </Panel>
-
-              <Panel
-                title="Owner & location"
-                actions={b.latitude == null ? <Chip tone="warn">No location yet</Chip> : (
-                  <Button variant="ghost" render={<Link to={`/map?select=${b.id}`} />}><MapIcon />Show on map</Button>
-                )}
-              >
-                <dl className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-5 gap-y-4">
-                  <FactText label="Owner">{b.ownerName || "—"}</FactText>
-                  {b.ownerPhone && <FactText label="Owner's phone">{isPhone ? <a href={`tel:${b.ownerPhone}`} className="num text-primary underline underline-offset-4">{b.ownerPhone}</a> : <span className="num">{b.ownerPhone}</span>}</FactText>}
-                  <FactText label="Address">{[b.houseNo, b.address, b.area, b.city].filter(Boolean).join(", ") || "—"}</FactText>
-                  <FactText label="GPS location">
-                    {b.latitude != null && b.longitude != null ? (
-                      <>
-                        <span className="num">{b.latitude.toFixed(5)}° N, {b.longitude.toFixed(5)}° E</span>
-                        <span className="block text-xs text-muted-foreground">{locationSourceText(b.locationSource)}</span>
-                      </>
-                    ) : isPhone ? "—" : (
-                      <Link to={`/borewell/${b.id}/edit?step=location`} className="text-primary underline-offset-4 hover:underline">Add a location</Link>
-                    )}
-                  </FactText>
-                  {b.groundElevationM != null && <Fact label="Ground height above sea level" value={b.groundElevationM} unit="m" />}
-                </dl>
-              </Panel>
-
-              <Panel
-                title="Soil layers"
-                actions={!isPhone && <Button variant="ghost" render={<Link to={`/borewell/${b.id}/layers`} />}><Pencil />Edit</Button>}
-                framed
-              >
-                <LayerRows record={r} onOpen={open} compact />
-              </Panel>
-            </div>
-
-            <Panel title="Borewell drawing" bodyClassName="grid gap-3" actions={(r.strata.length > 0 || r.pipes.length > 0) && !isPreview && !isPhone && <Button variant="ghost" onClick={savePicture}>Save as picture</Button>}>
-              {r.strata.length === 0 && r.pipes.length === 0 ? (
+        <TabsContent value="overview" className="pt-6">
+          <div className="flex flex-wrap items-start gap-9 2xl:gap-11">
+            <Panel title="What is in the ground" className="flex-[3_1_640px]"
+              actions={drawn && !isPreview && !isPhone && <Button className={BIG} variant="outline" onClick={savePicture}><Download />Save as picture</Button>}>
+              {!drawn ? (
                 <EmptyNote>
-                  No layers or pipes yet.{!isPhone && <> <Link className="text-primary hover:underline" to={`/borewell/${b.id}/layers`}>Add them</Link> to see the drawing.</>}
+                  No layers or pipes yet.{!isPhone && <> <Link className="text-primary underline underline-offset-4" to={`/borewell/${b.id}/layers`}>Add them</Link> to see the drawing.</>}
                 </EmptyNote>
               ) : (
                 <>
-                  <BorewellProfile borewell={b} strata={r.strata} pipes={r.pipes} selectedId={selection?.kind === "measured" ? selection.layer.id : null} onLayerClick={open} />
-                  <Legend strata={r.strata} />
-                  <p className="text-xs text-muted-foreground">{isPhone ? "Tap" : "Click"} a layer to see its details.</p>
+                  <WellDrawing borewell={b} strata={r.strata} pipes={r.pipes} compact={isPhone} selectedId={selection?.kind === "measured" ? selection.layer.id : null} onLayerClick={open} />
+                  <p className="mt-3 text-base text-muted-foreground">
+                    {b.totalDepth != null && <strong className="font-semibold text-foreground">Total depth {b.totalDepth} ft. </strong>}
+                    {r.pipes.some((p) => p.pipeType !== "plain") && "Water enters through the screen pipe. "}{isPhone ? "Tap" : "Click"} a layer to see its details.
+                  </p>
                 </>
               )}
             </Panel>
+
+            <div className="grid min-w-0 flex-[1_1_280px] gap-11">
+              <Panel title="Pipes">
+                {r.pipes.length === 0 ? <EmptyNote>No pipes recorded yet.</EmptyNote> : <Pipes record={r} />}
+              </Panel>
+
+              <Panel title="Tubewell">
+                <dl className={FACTS}>
+                  <Fact label="Lowered">{b.date ? formatDate(b.date) : add("Add the date", "basics")}</Fact>
+                  <Fact label="Type">{TUBEWELL_TYPES[b.tubewellType]}</Fact>
+                  {b.tubewellType === "pump" && <Fact label="Pump">{pumpText(b) || add("Add pump details", "drilling")}</Fact>}
+                  {b.pumpLowering != null && <Fact label="Pump lowered to">{b.pumpLowering} ft</Fact>}
+                  {columnPipeText(b) && <Fact label="Column pipe">{columnPipeText(b)}</Fact>}
+                  {b.dynamicWaterLevel != null && <Fact label="Water while pumping">{b.dynamicWaterLevel} ft</Fact>}
+                  <Fact label="Hole size">{b.boreDia != null ? `${b.boreDia} inch` : "—"}</Fact>
+                  <Fact label="Pipe size">{b.pipeDia != null ? `${b.pipeDia} inch` : "—"}</Fact>
+                  <Fact label="Drilling method">{b.drillingMethod ? METHOD[b.drillingMethod] : "—"}</Fact>
+                  <Fact label="Added by">{b.importMethod === "excel" ? `Excel file${b.importSource ? ` (${b.importSource})` : ""}` : b.importMethod === "legacy" ? "The older StrataField" : "Typed in"}</Fact>
+                </dl>
+                {b.remarks && <p className="border-t border-border pt-3 text-base wrap-break-word"><span className="text-muted-foreground">Notes: </span>{b.remarks}</p>}
+              </Panel>
+
+              <Panel title="Location" actions={b.latitude != null && <Button className={BIG} variant="outline" render={<Link to={`/map?select=${b.id}`} />}><MapIcon />Show on map</Button>}>
+                {b.latitude != null && b.longitude != null && (
+                  <div className="isolate mb-6 h-[220px] overflow-hidden rounded-lg">
+                    <BaseMap center={[b.latitude, b.longitude]} zoom={14} interactive={false}><BorewellPins borewells={[b]} selectedId={b.id} /></BaseMap>
+                  </div>
+                )}
+                <dl className={FACTS}>
+                  <Fact label="Address">{[b.houseNo, b.address, b.area, b.city].filter(Boolean).join(", ") || "—"}</Fact>
+                  <Fact label="Owner's phone">{!b.ownerPhone ? add("Add phone number", "basics") : isPhone ? <a href={`tel:${b.ownerPhone}`} className="text-primary underline underline-offset-4">{b.ownerPhone}</a> : b.ownerPhone}</Fact>
+                  <Fact label="GPS">
+                    {b.latitude != null && b.longitude != null ? (
+                      <>
+                        {b.latitude.toFixed(5)}° N, {b.longitude.toFixed(5)}° E
+                        <span className="block text-sm font-normal text-muted-foreground">{locationSourceText(b.locationSource)}</span>
+                      </>
+                    ) : add("Add a location", "location")}
+                  </Fact>
+                  {b.groundElevationM != null && <Fact label="Height above sea level">{b.groundElevationM} m</Fact>}
+                </dl>
+              </Panel>
+            </div>
           </div>
         </TabsContent>
 
-        <TabsContent value="layers" className="grid gap-7 pt-4">
-          <Panel title="Soil layers" framed actions={!isPhone && <Button variant="outline" render={<Link to={`/borewell/${b.id}/layers`} />}><Pencil />Edit layers &amp; pipes</Button>}>
-            <LayerRows record={r} onOpen={open} />
-          </Panel>
-          <Panel title="Pipes" framed>
-            {r.pipes.length === 0 ? <EmptyNote>No pipes recorded yet.</EmptyNote> : (
-              <Table>
-                <TableHeader><TableRow><TableHead className="text-right">From (ft)</TableHead><TableHead className="text-right">To (ft)</TableHead><TableHead className="text-right">Length (ft)</TableHead><TableHead>Type</TableHead><TableHead className="text-right">Size (inch)</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {r.pipes.map((p) => (
-                    <TableRow key={p.id}>
-                      <TableCell className="num text-right">{p.startDepth}</TableCell>
-                      <TableCell className="num text-right">{p.endDepth}</TableCell>
-                      <TableCell className="num text-right">{Math.round((p.endDepth - p.startDepth) * 10) / 10}</TableCell>
-                      <TableCell><span className="flex items-center gap-2"><PipeSwatch kind={p.pipeType} />{p.pipeType === "plain" ? text.geology.plainPipe : text.geology.screenPipe}</span></TableCell>
-                      <TableCell className="num text-right">{p.diameter ?? b.pipeDia ?? "—"}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </Panel>
-        </TabsContent>
-
-        <TabsContent value="water" className="pt-4">
+        <TabsContent value="water" className="pt-6">
           <WaterTab record={r} run={run} ask={ask} />
         </TabsContent>
 
-        <TabsContent value="photos" className="pt-4">
+        <TabsContent value="photos" className="pt-6">
           <PhotosTab record={r} run={run} ask={ask} />
         </TabsContent>
 
-        <TabsContent value="files" className="pt-4">
+        <TabsContent value="files" className="pt-6">
           <FilesTab record={r} run={run} ask={ask} />
         </TabsContent>
 
-        <TabsContent value="history" className="pt-4">
-          <Panel title="Changes to this borewell" framed>
+        <TabsContent value="history" className="pt-6">
+          <Panel title="Changes to this borewell">
             <ol className="divide-y divide-border">
               {r.history.map((h) => (
-                <li key={h.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
-                  <span className="w-40 shrink-0 text-muted-foreground">{formatWhen(h.changedAt)}</span>
-                  <span>{h.summary}</span>
+                <li key={h.id} className="flex items-baseline gap-4 py-3 text-base first:pt-0">
+                  <span className="w-44 shrink-0 text-muted-foreground">{formatWhen(h.changedAt)}</span>
+                  <span className="min-w-0 wrap-break-word">{h.summary}</span>
                 </li>
               ))}
             </ol>
@@ -246,9 +219,6 @@ export function BorewellDetail() {
         </TabsContent>
       </Tabs>
 
-      <div>
-        <Button variant="ghost" onClick={backToList}><Undo2 />Back to Borewells</Button>
-      </div>
       {popup}
       {dialog}
     </Page>
@@ -258,43 +228,38 @@ export function BorewellDetail() {
 type Run = (work: () => Promise<unknown>, done: string) => Promise<void>;
 type Ask = ReturnType<typeof useConfirm>["ask"];
 
-function LayerRows({ record: r, onOpen, compact }: { record: BorewellRecord; onOpen: (l: StrataLayer) => void; compact?: boolean }) {
-  if (r.strata.length === 0) return <EmptyNote>No soil layers recorded yet.</EmptyNote>;
+const FACTS = "-mt-4 [&>div:first-child]:border-t-0";
+
+/** How many 10 ft pipes of each kind, with every piece under it. */
+function Pipes({ record: r }: { record: BorewellRecord }) {
+  const kinds = (["plain", "slotted"] as const).map((kind) => ({ kind, feet: r.pipes.filter((p) => (p.pipeType === "plain") === (kind === "plain")).reduce((s, p) => s + p.endDepth - p.startDepth, 0) })).filter((k) => k.feet > 0);
+  const round = (n: number) => Math.round(n * 10) / 10;
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="text-right">From (ft)</TableHead>
-          <TableHead className="text-right">To (ft)</TableHead>
-          {!compact && <TableHead className="text-right">Thickness (ft)</TableHead>}
-          <TableHead>Soil type</TableHead>
-          {!compact && <TableHead>Holds water</TableHead>}
-          <TableHead>Notes</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {r.strata.map((l) => {
-          const f = describeLayer(l, { strata: r.strata, waterLevel: r.borewell.waterLevel });
-          return (
-            <TableRow key={l.id} tabIndex={0} className="cursor-pointer" onClick={() => onOpen(l)} onKeyDown={activateOnKey(() => onOpen(l))}
-              aria-label={`${l.material}, ${l.startDepth} to ${l.endDepth} ft. Show details`}>
-              <TableCell className="num text-right">{l.startDepth}</TableCell>
-              <TableCell className="num text-right">{l.endDepth}</TableCell>
-              {!compact && <TableCell className="num text-right">{f.thickness}</TableCell>}
-              <TableCell>
-                <span className="flex items-center gap-2">
-                  <MaterialSwatch color={l.color} pattern={l.pattern} />
-                  {l.material}
-                  {f.water === "contains" && <Chip tone="accent">Water level here</Chip>}
-                </span>
-              </TableCell>
-              {!compact && <TableCell>{l.waterBearing ? "Yes" : <span className="text-muted-foreground">—</span>}</TableCell>}
-              <TableCell className="max-w-[260px] truncate text-muted-foreground">{l.remarks}</TableCell>
+    <>
+      <Table className="-mt-3 text-base">
+        <TableHeader><TableRow><TableHead className="pl-0">Type</TableHead><TableHead className="text-right">Length</TableHead><TableHead className="pr-0 text-right">Pipes</TableHead></TableRow></TableHeader>
+        <TableBody>
+          {kinds.map(({ kind, feet }) => (
+            <TableRow key={kind}>
+              <TableCell className="pl-0 font-semibold"><span className="flex items-center gap-2.5"><PipeSwatch kind={kind} size={20} />{kind === "plain" ? "Plain" : "Screen"}</span></TableCell>
+              <TableCell className="text-right">{round(feet)} ft</TableCell>
+              <TableCell className="pr-0 text-right text-[26px] leading-none font-extrabold font-stretch-semi-condensed">{round(feet / 10)}</TableCell>
             </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+          ))}
+        </TableBody>
+      </Table>
+      <details className="mt-2 text-base">
+        <summary className="flex min-h-10 w-fit cursor-pointer items-center font-semibold text-primary underline underline-offset-4">Every piece ({r.pipes.length})</summary>
+        <ul className="divide-y divide-border">
+          {r.pipes.map((p) => (
+            <li key={p.id} className="num flex items-center gap-2.5 py-2">
+              <PipeSwatch kind={p.pipeType} size={16} />{p.pipeType === "plain" ? "Plain" : "Screen"}
+              <span className="ml-auto text-right">{p.startDepth} to {p.endDepth} ft{(p.diameter ?? r.borewell.pipeDia) != null && <span className="text-muted-foreground">, {p.diameter ?? r.borewell.pipeDia} inch</span>}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
   );
 }
 
@@ -312,15 +277,15 @@ function WaterTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
 
   return (
     <div className="grid items-start gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Panel title="Water readings" framed>
+      <Panel title="Water readings">
         {r.waterReadings.length === 0 ? <EmptyNote>No water readings yet.</EmptyNote> : (
-          <Table>
+          <Table className="-mt-3 text-base">
             <TableHeader><TableRow><TableHead>Measured on</TableHead><TableHead className="text-right">Water level (ft)</TableHead><TableHead className="text-right">While pumping (ft)</TableHead><TableHead>Notes</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>
               {r.waterReadings.map((w, i) => (
                 <TableRow key={w.id}>
                   <TableCell>{formatDate(w.measuredOn)} {i === 0 && <Chip tone="accent" className="ml-1">Newest</Chip>}</TableCell>
-                  <TableCell className="num text-right">{w.staticLevel ?? "—"}</TableCell>
+                  <TableCell className="text-right text-2xl leading-none font-extrabold font-stretch-semi-condensed text-water-ink">{w.staticLevel ?? "—"}</TableCell>
                   <TableCell className="num text-right">{w.dynamicLevel ?? "—"}</TableCell>
                   <TableCell className="text-muted-foreground">{w.remarks || w.source}</TableCell>
                   <TableCell className="text-right">
@@ -334,7 +299,7 @@ function WaterTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
             </TableBody>
           </Table>
         )}
-        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">The borewell's water level always shows the newest reading.</p>
+        <p className="border-t border-border px-2 py-3 text-[15px] text-muted-foreground">The borewell's water level always shows the newest reading.</p>
       </Panel>
       {!isPhone && <Panel title="Add a reading">
         <div className="grid gap-3">
@@ -344,7 +309,7 @@ function WaterTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
             <div className="grid gap-1.5"><Label htmlFor="w-pump">While pumping (ft)</Label><Input id="w-pump" className="num" inputMode="decimal" value={form.pumping} onChange={(e) => setForm({ ...form, pumping: e.target.value })} aria-invalid={pumping === undefined || undefined} /></div>
           </div>
           <div className="grid gap-1.5"><Label htmlFor="w-notes">Notes</Label><Input id="w-notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Optional" /></div>
-          <Button disabled={invalid} onClick={add}>Add reading</Button>
+          <Button className={BIG} disabled={invalid} onClick={add}>Add reading</Button>
         </div>
       </Panel>}
     </div>
@@ -367,7 +332,7 @@ function PhotosTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; 
     }
   };
   return (
-    <Panel title="Field photos" actions={<Button variant="outline" onClick={add}><ImagePlus />Add photos</Button>}>
+    <Panel title="Field photos" actions={<Button className={BIG} variant="outline" onClick={add}><ImagePlus />Add photos</Button>}>
       {r.photos.length === 0 ? (
         <EmptyNote>No photos yet. Add rig, cuttings or site photos to keep the field evidence with this borewell. The date and GPS position are read from each photo when the camera saved them.</EmptyNote>
       ) : (
@@ -378,7 +343,7 @@ function PhotosTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; 
                 onClick={() => files.open(p.filePath).catch((e) => toast.error(String(e)))}>
                 <img src={files.src(p.filePath)} alt={p.caption || "Field photo"} className="aspect-[4/3] w-full rounded-md border border-border bg-muted object-cover" loading="lazy" />
               </button>
-              <figcaption className="text-xs text-muted-foreground">{p.caption || (p.captureDate ? formatDate(p.captureDate) : "Date not known")}</figcaption>
+              <figcaption className="text-[15px] text-muted-foreground">{p.caption || (p.captureDate ? formatDate(p.captureDate) : "Date not known")}</figcaption>
               <Button variant="secondary" size="icon-sm" className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" aria-label="Remove photo"
                 onClick={async () => { if (await ask({ title: "Remove this photo?", body: "The copy stored in StrataField is deleted. Your original file is not touched.", confirmLabel: "Remove photo", danger: true })) await run(() => api.attachments.remove("photo", p.id), "Photo removed"); }}>
                 <Trash2 />
@@ -405,14 +370,14 @@ function FilesTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
   };
   const icon = (kind: string) => (kind === "excel" ? <FileSpreadsheet className="size-4" /> : kind === "pdf" ? <FileText className="size-4" /> : <FileIcon className="size-4" />);
   return (
-    <Panel title="Files" actions={<Button variant="outline" onClick={add}><Paperclip />Add file</Button>} framed>
+    <Panel title="Files" actions={<Button className={BIG} variant="outline" onClick={add}><Paperclip />Add file</Button>}>
       {r.files.length === 0 ? <EmptyNote>No files yet. Add the drilling log, reports or permits for this borewell.</EmptyNote> : (
         <ul className="divide-y divide-border">
           {r.files.map((f) => (
-            <li key={f.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+            <li key={f.id} className="flex items-center gap-3 py-2.5 text-base first:pt-0">
               {icon(f.kind)}
               <span className="min-w-0 flex-1 truncate">{f.originalName || f.filePath}</span>
-              <span className="text-xs text-muted-foreground">Added {formatDate(f.createdAt)}</span>
+              <span className="text-[15px] text-muted-foreground">Added {formatDate(f.createdAt)}</span>
               <Button variant="ghost" onClick={() => files.open(f.filePath).catch((e) => toast.error(String(e)))}>Open</Button>
               <Button variant="ghost" size="icon-sm" aria-label={`Remove ${f.originalName}`}
                 onClick={async () => { if (await ask({ title: `Remove ${f.originalName}?`, body: "The copy stored in StrataField is deleted. Your original file is not touched.", confirmLabel: "Remove file", danger: true })) await run(() => api.attachments.remove("file", f.id), "File removed"); }}>
@@ -426,35 +391,30 @@ function FilesTab({ record: r, run, ask }: { record: BorewellRecord; run: Run; a
   );
 }
 
-function Fact({ label, value, unit }: { label: string; value: number | null; unit: string }) {
+function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid content-start gap-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="num text-[15px] font-medium">{value ?? "—"}{value != null && <small className="ml-1 text-xs font-normal text-muted-foreground">{unit}</small>}</dd>
+    <div className="flex justify-between gap-4 border-t border-border py-3 text-base">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="num min-w-0 text-right font-semibold wrap-break-word">{children}</dd>
     </div>
   );
 }
 
-function FactText({ label, children }: { label: string; children: ReactNode }) {
+/** The two figures that matter most, in the header. */
+function Level({ label, value, className }: { label: string; value: number | null; className: string }) {
   return (
-    <div className="grid content-start gap-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-[15px] font-medium">{children}</dd>
+    <div className={cn("min-w-[170px] flex-auto rounded-lg px-5 pt-4 pb-4.5 text-base font-medium", className)}>
+      {label}
+      <div className="num mt-1 text-[clamp(48px,5vw,72px)] leading-[0.92] font-black tracking-tight whitespace-nowrap font-stretch-semi-condensed">{value ?? "—"}{value != null && <span className="text-2xl font-extrabold"> ft</span>}</div>
     </div>
   );
 }
 
-function Legend({ strata }: { strata: StrataLayer[] }) {
-  const seen = [...new Map(strata.map((l) => [l.materialId ?? l.material, l])).values()];
-  return (
-    <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-xs text-muted-foreground">
-      {seen.map((l) => <span key={l.id} className="inline-flex items-center gap-1.5"><MaterialSwatch color={l.color} pattern={l.pattern} />{l.material}</span>)}
-      <span className="inline-flex items-center gap-1.5"><PipeSwatch kind="plain" />{text.geology.plainPipe}</span>
-      <span className="inline-flex items-center gap-1.5"><PipeSwatch kind="slotted" />{text.geology.screenPipe}</span>
-    </div>
-  );
+/** A tab standing on the page below it. */
+function Tab(props: ComponentProps<typeof TabsTrigger>) {
+  return <TabsTrigger {...props} className={isPhone ? undefined : "h-13.5 rounded-t-lg rounded-b-none border-0 px-5 text-[17px] font-bold text-muted-foreground after:hidden data-active:bg-(--page)! data-active:text-(--page-foreground)! dark:text-muted-foreground"} />;
 }
 
 function EmptyNote({ children }: { children: ReactNode }) {
-  return <p className="px-4 py-8 text-center text-sm text-muted-foreground">{children}</p>;
+  return <p className="px-4 py-8 text-center text-base text-muted-foreground">{children}</p>;
 }

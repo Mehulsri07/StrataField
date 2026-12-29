@@ -18,6 +18,9 @@
 :root {
     /* Interface */
     --background: #ffffff;          /* the working surface */
+    --page: var(--background);      /* the same, also inside .deep */
+    --page-foreground: #16202a;
+    --surface: var(--background);   /* what is behind the text: --deep inside .deep */
     --foreground: #16202a;
     --card: #ffffff;                /* things that float: popups, map controls */
     --card-foreground: #16202a;
@@ -68,6 +71,9 @@
 
 .dark {
     --background: #12181e;
+    --page: var(--background);
+    --page-foreground: #e3e9ee;
+    --surface: var(--background);
     --foreground: #e3e9ee;
     --card: #19212a;
     --card-foreground: #e3e9ee;
@@ -112,8 +118,9 @@
 }
 
 /* The menu and page headers, in light and dark: everything inside them is white on deep water. */
-.deep {
+@utility deep {
     --background: transparent;
+    --surface: var(--deep);
     --foreground: #ffffff;
     --muted: rgba(255, 255, 255, 0.12);
     --muted-foreground: #b5d2dc;
@@ -127,6 +134,7 @@
     --destructive: #ff9d94;
     --warn: #f0c274;
     --ok: #7ddba6;
+    --water-ink: #8fd0ff;
     color: var(--foreground);
 }
 /* A page header's colour runs the full width of the window, though the page keeps its margins. */

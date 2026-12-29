@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import type { BorewellListItem, SearchFilters } from "@strata/core";
+import type { BorewellListItem, SearchFilters, StrataLayer } from "@strata/core";
 import { missingDetails } from "@strata/core";
-import { ArrowDown, ArrowUp, ChevronDown, Plus, Search, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, FileText, Plus, Search, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,8 +13,10 @@ import { BorewellStatus } from "@/components/app/BorewellStatus";
 import { LIST_SEARCH_KEY } from "@/components/app/nav";
 import { StrataStrip } from "@/components/geology/patterns";
 import { FieldRecords } from "@/components/app/FieldRecords";
+import { WellDrawing } from "@/components/geology/WellDrawing";
 import { useLayerPopup } from "@/components/geology/useLayerPopup";
-import { api } from "@/lib/api";
+import { api, isPreview } from "@/lib/api";
+import { saveReport } from "@/lib/saveReport";
 import { ALL_BOREWELLS, useBorewells, useLoad } from "@/lib/data";
 import { formatDate, zoneName } from "@/lib/format";
 import { parseNumber } from "@strata/core";
@@ -22,11 +24,13 @@ import { text } from "@/text";
 import { cn } from "cn";
 import { isPhone } from "@/lib/platform";
 
-const SORT_KEYS = ["borewellId", "date", "totalDepth", "waterLevel"] as const;
+const SORT_KEYS = ["ownerName", "date", "totalDepth", "waterLevel"] as const;
 type SortKey = (typeof SORT_KEYS)[number];
 const ALL = "all";
 /** Rows shown at first, and added by "Show more": thousands of rows at once make the screen slow. */
 const PAGE = 200;
+/** The window width from which the chosen borewell is shown beside the list (Tailwind's xl). */
+const BESIDE = "(min-width: 1280px)";
 
 export function Borewells() {
   const navigate = useNavigate();
@@ -97,83 +101,49 @@ export function Borewells() {
   const [page, setPage] = useState({ key: listKey, rows: PAGE });
   const shownCount = page.key === listKey ? page.rows : PAGE;
   const shown = sorted.length > shownCount ? sorted.slice(0, shownCount) : sorted;
+  const [chosenId, setChosenId] = useState<string | null>(null);
   const clear = () => {
     setQuery(""); setZone(ALL); setSoil(ALL); setNoLocation(false); setIncomplete(false);
     setRange({ minDepth: "", maxDepth: "", minWater: "", maxWater: "", from: "", to: "" });
   };
-  const toggleSort = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== "borewellId" }));
+  const toggleSort = (key: SortKey) => setSort((s) => ({ key, desc: s.key === key ? !s.desc : key !== "ownerName" }));
 
   const zoneItems = [{ value: ALL, label: "All zones" }, ...(zones.data ?? []).map((z) => ({ value: z.name, label: zoneName(z.name) }))];
   const soilItems = [{ value: ALL, label: "Any soil type" }, ...(materials.data ?? []).filter((m) => m.lithologyFamily !== "NONE").map((m) => ({ value: m.id, label: m.name }))];
   const nothingYet = total.data?.length === 0;
 
-  return (
-    <Page>
-      <PageHeader
-        title={text.pages.borewells.title}
-        sub={isPhone ? text.pages.borewells.phoneSub : text.pages.borewells.sub}
-        actions={isPhone ? undefined :
-          <>
-            <Button variant="outline" render={<Link to="/import" />}><Upload />{text.nav.import}</Button>
-            <Button render={<Link to="/new" />}><Plus />{text.nav.newBorewell}</Button>
-          </>
-        }
+  const search = (
+    <div className={cn("relative", isPhone ? "w-full" : "flex-[1_1_220px]")}>
+      <Search className={cn("pointer-events-none absolute top-1/2 -translate-y-1/2", isPhone ? "left-2.5 size-3.5 text-muted-foreground" : "left-4.5 size-5.5 text-[#5a6774]")} aria-hidden="true" />
+      <Input
+        ref={searchRef}
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={text.pages.borewells.search}
+        aria-label="Search borewells"
+        className={isPhone ? "pl-8" : "h-14 border-0 bg-white pl-13 text-lg font-medium text-[#16202a] placeholder:text-[#5a6774] md:text-lg dark:bg-white"}
       />
+    </div>
+  );
+  const showMore = shown.length < sorted.length && (
+    <Button variant="outline" onClick={() => setPage({ key: listKey, rows: shownCount + PAGE })}>
+      Show {Math.min(PAGE, sorted.length - shown.length)} more
+    </Button>
+  );
+  const showing = <>Showing {shown.length} of {sorted.length === total.data?.length ? sorted.length : `${sorted.length} found (${total.data?.length ?? "…"} in all)`}</>;
 
-      {isPhone && <FieldRecords />}
-
-      <section className="min-w-0 rounded-md border border-border">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-          <div className={cn("relative min-w-[240px] flex-[1_1_260px] max-w-[380px]", isPhone && "max-w-none min-w-0")}>
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input
-              ref={searchRef}
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search ID, owner, area or zone"
-              aria-label="Search borewells"
-              className="pl-8"
-            />
+  if (isPhone) {
+    return (
+      <Page>
+        <PageHeader title={text.pages.borewells.title} sub={text.pages.borewells.phoneSub} />
+        <FieldRecords />
+        <section className="min-w-0 rounded-md border border-border">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+            {search}
+            {filtered && <Button variant="ghost" onClick={clear}><X />Clear filters</Button>}
           </div>
-          {!isPhone && <>
-          <Select value={zone} onValueChange={(v) => setZone(v ?? ALL)} items={zoneItems}>
-            <SelectTrigger aria-label="Zone" className="min-w-[160px]"><SelectValue /></SelectTrigger>
-            <SelectContent>{zoneItems.map((z) => <SelectItem key={z.value} value={z.value}>{z.label}</SelectItem>)}</SelectContent>
-          </Select>
-          <Select value={soil} onValueChange={(v) => setSoil(v ?? ALL)} items={soilItems}>
-            <SelectTrigger aria-label="Soil type" className="min-w-[150px]"><SelectValue /></SelectTrigger>
-            <SelectContent>{soilItems.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
-          </Select>
-          <Button variant={noLocation ? "secondary" : "outline"} aria-pressed={noLocation} onClick={() => setNoLocation((v) => !v)}
-            className={cn(noLocation && "border-primary bg-accent text-accent-foreground")}>
-            No location
-          </Button>
-          <Button variant={incomplete ? "secondary" : "outline"} aria-pressed={incomplete} onClick={() => setIncomplete((v) => !v)}
-            className={cn(incomplete && "border-primary bg-accent text-accent-foreground")}>
-            Missing details
-          </Button>
-          <Button variant="ghost" aria-expanded={more} onClick={() => setMore((v) => !v)}>
-            More filters <ChevronDown className={cn("transition-transform", more && "rotate-180")} />
-          </Button>
-          </>}
-          {filtered && <Button variant="ghost" onClick={clear}><X />Clear filters</Button>}
-        </div>
-
-        {more && (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 border-b border-border bg-muted/50 px-4 py-3">
-            <RangeInput id="f-min-depth" label="Deeper than (ft)" value={range.minDepth} onChange={(v) => setRange({ ...range, minDepth: v })} />
-            <RangeInput id="f-max-depth" label="Shallower than (ft)" value={range.maxDepth} onChange={(v) => setRange({ ...range, maxDepth: v })} />
-            <RangeInput id="f-min-water" label="Water deeper than (ft)" value={range.minWater} onChange={(v) => setRange({ ...range, minWater: v })} />
-            <RangeInput id="f-max-water" label="Water shallower than (ft)" value={range.maxWater} onChange={(v) => setRange({ ...range, maxWater: v })} />
-            <div className="grid gap-1.5"><Label htmlFor="f-from">Lowered from</Label><Input id="f-from" type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="f-to">Lowered until</Label><Input id="f-to" type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></div>
-          </div>
-        )}
-
-        {rows.error && <p className="px-4 py-3 text-sm text-destructive">{rows.error}</p>}
-
-        {isPhone ? (
+          {rows.error && <p className="px-4 py-3 text-sm text-destructive">{rows.error}</p>}
           <ul className="divide-y divide-border">
             {shown.map(({ borewell: b, strata }) => (
               <li key={b.id}>
@@ -191,103 +161,184 @@ export function Borewells() {
               <li className="px-4 py-10 text-center text-sm text-muted-foreground">{nothingYet ? text.pages.borewells.phoneEmpty : text.pages.borewells.noMatch}</li>
             )}
           </ul>
-        ) : (
-        <div className="overflow-x-auto">
-          {/* Owner and Area take what room is left and cut long names short, so the columns after them stay in view. */}
-          <Table className="min-w-[880px]">
+          <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-xs text-muted-foreground">{showing}{showMore}</div>
+        </section>
+      </Page>
+    );
+  }
+
+  const all = total.data?.length;
+  const count = all == null ? text.pages.borewells.title : filtered ? `${sorted.length} of ${text.status.borewells(all)}` : text.status.borewells(all);
+  const chosen = sorted.find((i) => i.borewell.id === chosenId) ?? sorted[0];
+  const deepest = Math.max(100, ...shown.map((i) => i.borewell.totalDepth ?? 0));
+  const open = (id: string) => navigate(`/borewell/${id}`);
+  /** Beside the list there is room to look at a borewell first; the dark row, or any row on a small window, opens it. */
+  const pick = (id: string) => (id !== chosen?.borewell.id && window.matchMedia(BESIDE).matches ? setChosenId(id) : open(id));
+  const toggle = (on: boolean) => cn("h-14 rounded-lg border-2 px-4.5 text-base", on && "border-white bg-white text-[#07384a] hover:bg-white/90 hover:text-[#07384a]");
+  const pickBox = "h-14! gap-3 rounded-lg border-2 px-4 text-base font-medium dark:bg-transparent dark:hover:bg-accent";
+
+  return (
+    <Page className="max-w-[1464px]">
+      <PageHeader
+        title={count}
+        actions={
+          <>
+            <Button variant="outline" render={<Link to="/import" />}><Upload />{text.nav.import}</Button>
+            <Button render={<Link to="/new" />}><Plus />{text.nav.newBorewell}</Button>
+          </>
+        }
+      >
+        <div className="mt-6 flex flex-wrap items-center gap-2.5">
+          {search}
+          <Select value={zone} onValueChange={(v) => setZone(v ?? ALL)} items={zoneItems}>
+            <SelectTrigger aria-label="Zone" className={cn(pickBox, "max-w-60")}><SelectValue /></SelectTrigger>
+            <SelectContent>{zoneItems.map((z) => <SelectItem key={z.value} value={z.value}>{z.label}</SelectItem>)}</SelectContent>
+          </Select>
+          <Select value={soil} onValueChange={(v) => setSoil(v ?? ALL)} items={soilItems}>
+            <SelectTrigger aria-label="Soil type" className={pickBox}><SelectValue /></SelectTrigger>
+            <SelectContent>{soilItems.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
+          </Select>
+          <Button variant="outline" aria-pressed={noLocation} onClick={() => setNoLocation((v) => !v)} className={toggle(noLocation)}>No location</Button>
+          <Button variant="outline" aria-pressed={incomplete} onClick={() => setIncomplete((v) => !v)} className={toggle(incomplete)}>Missing details</Button>
+          <Button variant="ghost" aria-expanded={more} onClick={() => setMore((v) => !v)} className="h-14 px-3 text-base">
+            {more ? "Fewer filters" : "More filters"} <ChevronDown className={cn("transition-transform", more && "rotate-180")} />
+          </Button>
+          {filtered && <Button variant="ghost" onClick={clear} className="h-14 px-3 text-base"><X />Clear filters</Button>}
+          {more && (
+            <div className="grid basis-full grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 pt-2">
+              <RangeInput id="f-min-depth" label="Deeper than (ft)" value={range.minDepth} onChange={(v) => setRange({ ...range, minDepth: v })} />
+              <RangeInput id="f-max-depth" label="Shallower than (ft)" value={range.maxDepth} onChange={(v) => setRange({ ...range, maxDepth: v })} />
+              <RangeInput id="f-min-water" label="Water deeper than (ft)" value={range.minWater} onChange={(v) => setRange({ ...range, minWater: v })} />
+              <RangeInput id="f-max-water" label="Water shallower than (ft)" value={range.maxWater} onChange={(v) => setRange({ ...range, maxWater: v })} />
+              <div className="grid gap-1.5"><Label htmlFor="f-from">Lowered from</Label><Input id="f-from" type="date" className={cn(FILTER, "scheme-dark")} value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></div>
+              <div className="grid gap-1.5"><Label htmlFor="f-to">Lowered until</Label><Input id="f-to" type="date" className={cn(FILTER, "scheme-dark")} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></div>
+            </div>
+          )}
+        </div>
+      </PageHeader>
+
+      {rows.error && <p role="alert" className="text-base text-destructive">{rows.error}</p>}
+
+      <div className="flex items-start gap-9">
+        <section className="min-w-0 flex-1">
+          <Table className="min-w-[600px] text-base">
             <TableHeader>
-              <TableRow>
-                <SortHead label="Borewell ID" k="borewellId" sort={sort} onSort={toggleSort} />
-                <TableHead>Owner</TableHead>
-                <TableHead>Area</TableHead>
-                <SortHead label="Lowering date" k="date" sort={sort} onSort={toggleSort} />
-                <SortHead label="Total depth (ft)" k="totalDepth" sort={sort} onSort={toggleSort} right />
-                <SortHead label="Water level (ft)" k="waterLevel" sort={sort} onSort={toggleSort} right />
-                <TableHead>Layers <span className="font-normal text-muted-foreground">(blue = water)</span></TableHead>
-                <TableHead>Status</TableHead>
+              <TableRow className="border-b-2 border-input hover:bg-transparent">
+                <SortHead label="Owner" k="ownerName" sort={sort} onSort={toggleSort} />
+                <SortHead label="Lowered" k="date" sort={sort} onSort={toggleSort} />
+                <SortHead label="Water (ft)" k="waterLevel" sort={sort} onSort={toggleSort} right />
+                <SortHead label="Depth (ft)" k="totalDepth" sort={sort} onSort={toggleSort} className="pl-5" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {shown.map(({ borewell: b, strata }) => (
-                <TableRow
-                  key={b.id}
-                  tabIndex={0}
-                  className="cursor-pointer"
-                  onClick={() => navigate(`/borewell/${b.id}`)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) navigate(`/borewell/${b.id}`); }}
-                >
-                  <TableCell className="num max-w-36 truncate font-medium text-primary" title={b.borewellId}>{b.borewellId}</TableCell>
-                  <TableCell className="w-[24%] max-w-0 truncate" title={b.ownerName}>{b.ownerName || <span className="text-muted-foreground">Not entered</span>}</TableCell>
-                  <TableCell className="w-[20%] max-w-0 truncate" title={b.area}>{b.area}<div className="truncate text-xs text-muted-foreground">{zoneName(b.project)}</div></TableCell>
-                  <TableCell className="num whitespace-nowrap">{b.date ? formatDate(b.date) : "—"}</TableCell>
-                  <TableCell className="num text-right">{b.totalDepth ?? "—"}</TableCell>
-                  <TableCell className="num text-right">{b.waterLevel ?? "—"}</TableCell>
-                  <TableCell>
-                    {strata.length > 0 ? (
-                      <StrataStrip strata={strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} onLayerClick={(l) => showLayer(l)} />
-                    ) : <span className="text-xs text-muted-foreground">None yet</span>}
-                  </TableCell>
-                  <TableCell><BorewellStatus borewell={b} strata={strata} brief /></TableCell>
-                </TableRow>
-              ))}
+              {shown.map(({ borewell: b, strata }) => {
+                const on = b.id === chosen?.borewell.id;
+                return (
+                  <TableRow
+                    key={b.id}
+                    tabIndex={0}
+                    aria-selected={on}
+                    className={cn("cursor-pointer hover:bg-muted", on && "xl:deep xl:bg-(--surface) xl:hover:bg-(--surface) xl:[&>td:not(:last-child)]:shadow-[1px_0_0_var(--deep)]")}
+                    onClick={() => pick(b.id)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(b.id); }}
+                  >
+                    <TableCell className="w-full max-w-0 py-3 pl-3">
+                      <div className="line-clamp-2 text-[22px] leading-tight font-extrabold wrap-break-word whitespace-normal font-stretch-semi-condensed" title={b.ownerName}>{b.ownerName || b.borewellId}</div>
+                      <div className="mt-0.5 truncate text-[15px] text-muted-foreground" title={[b.area, zoneName(b.project)].filter(Boolean).join(" · ")}>{[b.area, zoneName(b.project)].filter(Boolean).join(" · ")}</div>
+                      <BorewellStatus borewell={b} strata={strata} brief />
+                    </TableCell>
+                    <TableCell className="w-30 max-w-30 py-3">
+                      {b.date ? formatDate(b.date) : "—"}
+                      <div className="truncate text-sm text-muted-foreground" title={b.borewellId}>{b.borewellId}</div>
+                    </TableCell>
+                    <TableCell className="num py-3 text-right text-[30px] leading-none font-extrabold font-stretch-semi-condensed text-water-ink">{b.waterLevel ?? "—"}</TableCell>
+                    <TableCell className="py-3 pr-3 pl-5">
+                      <div className="flex w-[156px] items-center gap-2.5">
+                        {strata.length > 0 && <StrataStrip strata={strata} totalDepth={b.totalDepth} waterLevel={b.waterLevel} height={28} className="mt-1.5 shrink-0"
+                          width={Math.max(24, Math.round(((b.totalDepth ?? 0) / deepest) * 110))} onLayerClick={(l) => showLayer(l)} />}
+                        <span className="num font-medium">{b.totalDepth ?? "—"}</span>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
           {!rows.loading && sorted.length === 0 && (
-            nothingYet ? (
-              <div className="grid justify-items-center gap-3 px-4 py-14 text-center">
-                <p className="font-medium">No borewells yet</p>
-                <p className="max-w-md text-sm text-muted-foreground">Add your first borewell, or bring in existing drilling logs from an Excel file.</p>
-                <div className="flex gap-2">
-                  <Button render={<Link to="/new" />}><Plus />{text.nav.newBorewell}</Button>
-                  <Button variant="outline" render={<Link to="/import" />}><Upload />{text.nav.import}</Button>
+            <div className="grid justify-items-center gap-4 px-4 py-16 text-center">
+              <h2 className="text-[28px] leading-tight">{nothingYet ? "No borewells yet" : "No borewells match"}</h2>
+              {nothingYet ? <>
+                <p className="max-w-md text-base text-muted-foreground">Add your first borewell, or bring in existing drilling logs from an Excel file.</p>
+                <div className="flex gap-2.5">
+                  <Button className="h-11.5 px-4 text-[15px]" render={<Link to="/new" />}><Plus />{text.nav.newBorewell}</Button>
+                  <Button className="h-11.5 px-4 text-[15px]" variant="outline" render={<Link to="/import" />}><Upload />{text.nav.import}</Button>
                 </div>
-              </div>
-            ) : (
-              <div className="grid justify-items-center gap-3 px-4 py-12 text-center text-muted-foreground">
-                <p>No borewells match these filters.</p>
-                <Button variant="outline" onClick={clear}>Clear filters</Button>
-              </div>
-            )
+              </> : <Button className="h-11.5 px-4 text-[15px]" onClick={clear}>Clear filters</Button>}
+            </div>
           )}
-        </div>
-        )}
-        <div className="flex flex-wrap justify-between gap-2 px-4 py-2.5 text-xs text-muted-foreground">
-          <span className="flex items-center gap-3">
-            Showing {shown.length} of {sorted.length === total.data?.length ? sorted.length : `${sorted.length} found (${total.data?.length ?? "…"} in all)`}
-            {shown.length < sorted.length && (
-              <Button variant="outline" size="sm" onClick={() => setPage({ key: listKey, rows: shownCount + PAGE })}>
-                Show {Math.min(PAGE, sorted.length - shown.length)} more
-              </Button>
-            )}
-          </span>
-          <span>All depths in feet</span>
-        </div>
-      </section>
+          {sorted.length > 0 && <div className="flex flex-wrap items-center gap-3 px-3 py-4 text-[15px] text-muted-foreground">{showing}{showMore}</div>}
+        </section>
+        {chosen && <Beside item={chosen} onOpen={() => open(chosen.borewell.id)} onLayer={showLayer} />}
+      </div>
       {popup}
     </Page>
   );
 }
+
+/** The chosen borewell beside the list, on a window wide enough for both. */
+function Beside({ item, onOpen, onLayer }: { item: BorewellListItem; onOpen: () => void; onLayer: (l: StrataLayer) => void }) {
+  const b = item.borewell;
+  const record = useLoad(`borewell:${b.id}`, () => api.borewells.get(b.id));
+  const r = record.data?.borewell.id === b.id ? record.data : null;
+  const figure = "flex-1 rounded-lg px-3.5 py-3 text-[15px] font-medium";
+  return (
+    <aside aria-label="Selected borewell" className="deep sticky top-4 hidden w-[340px] shrink-0 rounded-[10px] bg-(--surface) p-6 xl:block 2xl:w-[400px]">
+      <h2 className="line-clamp-3 text-[32px] leading-[1.04] wrap-break-word">{b.ownerName || b.borewellId}</h2>
+      <p className="mt-2 text-base text-muted-foreground">{[b.area, zoneName(b.project)].filter(Boolean).join(" · ")}</p>
+      {b.ownerName && <p className="truncate text-[15px] text-muted-foreground" title={b.borewellId}>{b.borewellId}</p>}
+      <div className="mt-5">
+        {item.strata.length + (r?.pipes.length ?? 0) > 0
+          ? <WellDrawing borewell={b} strata={item.strata} pipes={r?.pipes ?? []} height={440} compact onLayerClick={onLayer} />
+          : <p className="border-t border-border py-10 text-center text-muted-foreground">No layers or pipes yet.</p>}
+      </div>
+      <div className="mt-5 flex gap-2.5">
+        <div className={cn(figure, "bg-gauge")}>Water level<Big value={b.waterLevel} /></div>
+        <div className={cn(figure, "bg-muted")}>Total depth<Big value={b.totalDepth} /></div>
+      </div>
+      <div className="mt-4 flex gap-2.5">
+        <Button className="h-11.5 flex-1 text-[15px]" onClick={onOpen}>Open borewell</Button>
+        <Button className="h-11.5 px-4 text-[15px]" variant="outline" disabled={!r || isPreview} onClick={() => r && saveReport(r)}><FileText />PDF report</Button>
+      </div>
+    </aside>
+  );
+}
+
+const Big = ({ value }: { value: number | null }) => (
+  <div className="num text-[42px] leading-none font-black font-stretch-semi-condensed">{value ?? "—"}{value != null && <span className="text-xl"> ft</span>}</div>
+);
+
+const FILTER = "h-11.5 border-2 text-base md:text-base dark:bg-transparent";
 
 function RangeInput({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
   const invalid = parseNumber(value) === undefined;
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} inputMode="decimal" className="num" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined} />
+      <Input id={id} inputMode="decimal" className={cn("num", FILTER)} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined} />
       {invalid && <span className="text-xs text-destructive">Type a number</span>}
     </div>
   );
 }
 
-function SortHead({ label, k, sort, onSort, right }: {
-  label: string; k: SortKey; sort: { key: SortKey; desc: boolean }; onSort: (k: SortKey) => void; right?: boolean;
+function SortHead({ label, k, sort, onSort, right, className }: {
+  label: string; k: SortKey; sort: { key: SortKey; desc: boolean }; onSort: (k: SortKey) => void; right?: boolean; className?: string;
 }) {
   const active = sort.key === k;
   return (
-    <TableHead className={right ? "text-right" : undefined} aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}>
-      <button type="button" onClick={() => onSort(k)} className={cn("inline-flex items-center gap-1 hover:text-foreground", right && "flex-row-reverse", active && "text-foreground")}>
+    <TableHead className={cn("text-[15px] font-bold", right && "text-right", className)} aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}>
+      <button type="button" onClick={() => onSort(k)} className={cn("inline-flex min-h-11 items-center gap-1 text-muted-foreground hover:text-foreground", right && "flex-row-reverse", active && "text-foreground")}>
         {label}
-        {active && (sort.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />)}
+        {active && (sort.desc ? <ArrowDown className="size-3.5" /> : <ArrowUp className="size-3.5" />)}
       </button>
     </TableHead>
   );
@@ -296,7 +347,7 @@ function SortHead({ label, k, sort, onSort, right }: {
 function sortRows(items: BorewellListItem[], key: SortKey, desc: boolean) {
   const val = (i: BorewellListItem) => {
     const b = i.borewell;
-    return key === "borewellId" ? b.borewellId : key === "date" ? b.date || b.createdAt : b[key];
+    return key === "ownerName" ? b.ownerName || b.borewellId : key === "date" ? b.date || b.createdAt : b[key];
   };
   return [...items].sort((a, b) => {
     const x = val(a), y = val(b);

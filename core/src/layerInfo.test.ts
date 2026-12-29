@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeLayer } from './layerInfo';
+import { describeLayer, layerRows } from './layerInfo';
 import type { PipeSegment, StrataLayer } from './types';
 
 const layer = (id: string, start: number, end: number, materialId: string): StrataLayer => ({
@@ -46,5 +46,22 @@ describe('describeLayer', () => {
     const f = describeLayer(strata[3], { strata });
     expect(f.notRecorded).toBe(true);
     expect(f.family).toBe('NONE');
+  });
+});
+
+describe('layerRows', () => {
+  const at = (rows: [number, number][], depth: number, height: number) =>
+    layerRows(rows.map(([startDepth, endDepth]) => ({ startDepth, endDepth })), depth, height, 20).map((r) => [Math.round(r.top), Math.round(r.height)]);
+
+  it('keeps every row at its own depth when all layers are thick enough', () => {
+    expect(at([[0, 40], [40, 100]], 100, 200)).toEqual([[0, 80], [80, 120]]);
+  });
+  it('gives thin layers a full row and takes the room from the thick ones', () => {
+    const rows = at([[0, 2], [2, 4], [4, 100]], 100, 200);
+    expect(rows).toEqual([[0, 20], [20, 20], [40, 160]]);
+  });
+  it('leaves room for a gap, and runs past the end only when nothing else is possible', () => {
+    expect(at([[50, 100]], 100, 200)).toEqual([[100, 100]]);
+    expect(at([[0, 1], [1, 2], [2, 3]], 3, 30)).toEqual([[0, 20], [20, 20], [40, 20]]);
   });
 });

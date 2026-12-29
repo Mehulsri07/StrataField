@@ -62,7 +62,7 @@ export function Home() {
 
   const fixes: { title: string; sub: string; action: string; to: string }[] = [];
   if (located < all.length) fixes.push({ title: `${plural(all.length - located, "borewell")} without a location`, sub: "Not on the map yet", action: "Add", to: "/locate" });
-  if (noLayers) fixes.push({ title: `${plural(noLayers, "borewell")} without soil layers`, sub: "Open the borewell and choose Edit layers & pipes", action: "Show", to: "/borewells" });
+  if (noLayers) fixes.push({ title: `${plural(noLayers, "borewell")} without soil layers`, sub: "Open the borewell and choose Edit layers", action: "Show", to: "/borewells" });
   if (incomplete) fixes.push({ title: `${plural(incomplete, "borewell")} with details missing`, sub: "No owner, water level or date", action: "Show", to: "/borewells?missing=1" });
   if (soilNames.length) fixes.push({ title: `${plural(soilNames.length, "soil name")} not recognised`, sub: soilNames.slice(0, 2).map(([n]) => `“${n}”`).join(" and ") + (soilNames.length > 2 ? " and more" : ""), action: "Choose", to: "/settings#soil-names" });
   if (copy && !copy.folder) fixes.push({ title: "Backups are only on this computer", sub: "Copy them to a USB drive or cloud folder", action: "Set up", to: "/settings#second-copy" });

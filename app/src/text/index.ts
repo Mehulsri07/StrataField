@@ -191,7 +191,7 @@ export const text = {
     home: { title: "Home", sub: (city: string) => `Borewells in ${city} at a glance.` },
     borewells: {
       title: "Borewells",
-      sub: "All your borewells. Click a row to open it.",
+      search: "Owner, area or ID",
       phoneSub: "Tap a borewell to open it.",
       phoneEmpty: "No borewells on this phone yet. They arrive from the computer.",
       noMatch: "No borewells match this search.",

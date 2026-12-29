@@ -66,9 +66,10 @@ try {
     document.querySelector('main tbody tr').click();
     await __t.until(() => [...document.querySelectorAll('[role="tab"]')].length > 0);
     return [...document.querySelectorAll('[role="tab"]')].map(t => t.innerText).join(' / ');`);
-  check("The borewell opens from the list with its layers", detail.includes(`Layers & pipes (${LEGACY.layers})`), detail);
+  const shownLayers = await page(`return document.querySelectorAll('main button[aria-label$="Show details"]').length`);
+  check("The borewell opens from the list with its layers", detail.includes('Water (') && shownLayers === LEGACY.layers, `${detail}; ${shownLayers} layers`);
   const popup = await page(`
-    const layer = await __t.until(() => document.querySelector('svg [role="button"][aria-label$="Show details"]'));
+    const layer = await __t.until(() => document.querySelector('main button[aria-label$="Show details"]'));
     layer.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     const d = await __t.until(() => document.querySelector('[role="dialog"]'));
     const t = d.innerText; __t.btn('Close', d)?.click(); await __t.wait(400); return t;`);
@@ -126,7 +127,7 @@ try {
     // What a borewell with details missing looks like in the list, and the filter for them.
     location.hash = '#/borewells?missing=1';
     await __t.until(() => [...document.querySelectorAll('main tbody tr')].some(r => /Chinhat other layout/.test(r.innerText)), 8000);
-    const missing = [...document.querySelectorAll('main tbody tr')].map(r => r.innerText.split('\\t').pop().trim());
+    const missing = [...document.querySelectorAll('main tbody tr')].map(r => r.innerText.split('\\t')[0].split('\\n').pop().trim());
     // Removed again so the counts later in this run stay as they were.
     if (ex) { await __t.invoke('borewell_delete', { id: ex.borewell.id }); await __t.invoke('borewell_delete_permanently', { id: ex.borewell.id }); }
     return { status, kept, missing, waits, nextJob, layers: ex?.strata.map(l => l.startDepth + '-' + l.endDepth + ' ' + l.material).join(', ') };`);
@@ -385,7 +386,7 @@ try {
     const one = document.querySelector('main tbody tr').innerText;
     __t.type(document.querySelector('input[type="search"]'), ''); await __t.wait(600);
     __t.btn('No location').click(); await __t.wait(1000);
-    return { one, noLocation: [...document.querySelectorAll('main tbody tr')].map(r => r.innerText.split('\\t')[0]) };`);
+    return { one, noLocation: [...document.querySelectorAll('main tbody tr')].map(r => r.innerText) };`);
   check("Search finds a borewell by owner", /E2E Owner/.test(search.one), search.one.split("\t").slice(0, 2).join(" "));
   check("The No location filter lists only borewells without a location", search.noLocation.length === 1 && search.noLocation[0].includes(LEGACY.borewellId), search.noLocation.join(", "));
 
@@ -502,7 +503,7 @@ try {
   const report = await page(`
     window.__pdf = null; window.__STRATA_TEST_KEEP__ = (bytes) => { window.__pdf = bytes; };
     location.hash = '#/'; await __t.wait(300); location.hash = '#/borewell/${manual.bwid}';
-    await __t.until(() => document.querySelector('main h1')?.textContent.includes('${manual.id}') && __t.btn('Make PDF report'), 8000); await __t.wait(400);
+    await __t.until(() => document.querySelector('main header')?.textContent.includes('${manual.id}') && __t.btn('Make PDF report'), 8000); await __t.wait(400);
     __t.btn('Make PDF report').click();
     await __t.until(() => window.__pdf, 30000).catch(() => {});
     delete window.__STRATA_TEST_KEEP__;
