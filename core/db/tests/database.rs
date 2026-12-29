@@ -52,6 +52,7 @@ fn a_database_from_before_pumps_is_upgraded_and_keeps_its_borewells() {
                 "column_pipe_dia",
                 "column_pipe_material",
                 "owner_phone",
+                "tubewell_type",
             ] {
                 c.execute_batch(&format!("ALTER TABLE borewells DROP COLUMN {col}"))?;
             }
@@ -74,6 +75,7 @@ fn a_database_from_before_pumps_is_upgraded_and_keeps_its_borewells() {
         (old[0].borewell.pump_model.as_str(), old[0].borewell.pump_hp),
         ("", None)
     );
+    assert_eq!(old[0].borewell.tubewell_type, "pump");
 
     let mut with_pump = input("BW-NEW");
     with_pump.pump_type = "Borewell submersible".into();
@@ -123,6 +125,20 @@ fn a_database_from_before_pumps_is_upgraded_and_keeps_its_borewells() {
     assert!(db
         .with_tx(|tx| borewells::update(tx, &saved.id, &with_pump))
         .is_err());
+}
+
+#[test]
+fn a_rainwater_tubewell_stays_one_when_an_edit_does_not_say() {
+    let (_dir, db) = open_temp();
+    let mut b = input("BW-RAIN");
+    b.tubewell_type = Some("rainwater".into());
+    let saved = db.with_tx(|tx| borewells::create(tx, &b)).unwrap();
+    assert_eq!(saved.tubewell_type, "rainwater");
+    b.tubewell_type = None;
+    let edited = db
+        .with_tx(|tx| borewells::update(tx, &saved.id, &b))
+        .unwrap();
+    assert_eq!(edited.tubewell_type, "rainwater");
 }
 
 #[test]
@@ -616,7 +632,7 @@ fn upgrading_turns_a_borewells_own_water_level_into_its_first_reading() {
             )?;
             // Back to version 4: without the columns later versions add.
             Ok(c.execute_batch(
-                "ALTER TABLE borewells DROP COLUMN owner_phone; PRAGMA user_version = 4",
+                "ALTER TABLE borewells DROP COLUMN owner_phone; ALTER TABLE borewells DROP COLUMN tubewell_type; PRAGMA user_version = 4",
             )?)
         })
         .unwrap();

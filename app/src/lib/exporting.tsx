@@ -4,7 +4,7 @@
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Borewell, BorewellRecord } from "@strata/core";
-import { kmBetween } from "@strata/core";
+import { kmBetween, TUBEWELL_TYPES } from "@strata/core";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import logoUrl from "@/assets/letterhead-logo.jpg";
 import { BorewellProfile } from "@/components/geology/BorewellProfile";
@@ -284,6 +284,7 @@ export async function buildReport(records: BorewellRecord[], onProgress?: (n: nu
       ...(b.dynamicWaterLevel != null ? [["Water level while pumping", ft(b.dynamicWaterLevel)] as [string, string]] : []),
       ["Hole size / pipe size", `${inch(b.boreDia)} / ${inch(b.pipeDia)}`],
       ["Drilling method", b.drillingMethod ? METHOD[b.drillingMethod] : "—"],
+      ...(b.tubewellType === "rainwater" ? [["Tubewell type", TUBEWELL_TYPES.rainwater] as [string, string]] : []),
       ["Tubewell lowering date", lowered || "—"],
       ["Zone", zoneName(b.project)],
       ["Pipe pieces (10 ft each)", tubewell > 0 ? `${Math.ceil(tubewell / PIPE_LENGTH_FT)}` : "—"],

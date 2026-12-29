@@ -45,14 +45,16 @@ export function BorewellProfile({
   const numbered = ticks.filter((d, i) => i === 0 || y(d) - y(ticks[i - 1]) >= 9 || i === ticks.length - 1)
     .filter((d, i, kept) => i === kept.length - 1 || y(kept[i + 1]) - y(d) >= 9);
   const wl = borewell.waterLevel;
+  // Water deeper than the borewell is marked at the bottom edge, with its real depth written beside it.
+  const waterY = Math.min(y(wl ?? 0), bottom);
   const lastPipe = [...pipes].sort((a, b) => b.endDepth - a.endDepth)[0];
   // The pump hangs inside the pipe at the depth it was lowered to; its label keeps clear of the water's.
   const pumpAt = borewell.pumpLowering != null && borewell.pumpLowering > 0 && borewell.pumpLowering <= depth ? borewell.pumpLowering : null;
-  const pumpLabelY = pumpAt == null ? null : wl != null && Math.abs(y(pumpAt) - 4 - (y(wl) - 2)) < 13 ? y(wl) + 12 : y(pumpAt) - 4;
+  const pumpLabelY = pumpAt == null ? null : wl != null && Math.abs(y(pumpAt) - 4 - (waterY - 2)) < 13 ? waterY + 12 : y(pumpAt) - 4;
 
   // Layer names share a column with the "Water … ft" and "Pump … ft" labels. Move a name above or
   // below those labels when they would overlap, or leave it out if the layer is too thin (the popup still has it).
-  const waterLabelY = wl != null ? y(wl) - 2 : null;
+  const waterLabelY = wl != null ? waterY - 2 : null;
   const fixedLabels = [waterLabelY, pumpLabelY].filter((v) => v != null).sort((a, b) => a - b);
   const labelY = (y1: number, h: number): number | null => {
     if (h < 13) return null;
@@ -68,7 +70,7 @@ export function BorewellProfile({
     const y1 = y(l.startDepth), h = Math.max(0, y(l.endDepth) - y1);
     const size = Math.min(11.5, Math.max(5.5, h - 2));
     let at = y1 + h / 2 + size * 0.35;
-    if (h >= 11 && wl != null && Math.abs(at - 4 - y(wl)) < 9) at = y(wl) + 15 <= y1 + h - 3 ? y(wl) + 15 : y(wl) - 6 >= y1 + 11 ? y(wl) - 6 : at;
+    if (h >= 11 && wl != null && Math.abs(at - 4 - waterY) < 9) at = waterY + 15 <= y1 + h - 3 ? waterY + 15 : waterY - 6 >= y1 + 11 ? waterY - 6 : at;
     return { at, size };
   });
 
@@ -141,9 +143,9 @@ export function BorewellProfile({
 
       {wl != null && (
         <g pointerEvents="none">
-          <path d={`M${colX - 4} ${y(wl)}H${boreX + boreW + 8}`} stroke="var(--water)" strokeWidth="1.6" strokeDasharray="5 3" />
-          <path d={`M${boreX + boreW + 8} ${y(wl) - 9}l5 8 5-8z`} fill="var(--water)" />
-          <text x={boreX + boreW + 22} y={y(wl) - 2} fontSize="11" fontWeight="600" fill="var(--water)">Water {wl} ft</text>
+          <path d={`M${colX - 4} ${waterY}H${boreX + boreW + 8}`} stroke="var(--water)" strokeWidth="1.6" strokeDasharray="5 3" />
+          <path d={`M${boreX + boreW + 8} ${waterY - 9}l5 8 5-8z`} fill="var(--water)" />
+          <text x={boreX + boreW + 22} y={waterY - 2} fontSize="11" fontWeight="600" fill="var(--water)">Water {wl} ft</text>
         </g>
       )}
       {/* In print each name is written on its layer, with a light edge so it reads over any pattern.

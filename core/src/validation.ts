@@ -2,7 +2,7 @@
  * Checks for borewell details, soil layers and pipes, written in plain language for the screens.
  *
  * - A "problem" must be fixed before saving (the database would refuse it anyway).
- * - A "warning" is worth a look but may be correct. Gaps between layers are warnings, never
+ * - A "warning" is worth a look but may be correct, so it never stops a save. Gaps between layers are warnings, never
  *   errors: a depth nobody logged is marked "Not recorded" rather than guessed.
  */
 import type { BorewellInput, PipeSegment, StrataLayer } from './types';
@@ -12,6 +12,8 @@ export type Severity = 'problem' | 'warning';
 export interface Issue {
   severity: Severity;
   message: string;
+  /** A warning that is probably a mistake: shown in red, but it can still be saved. */
+  red?: boolean;
   /** Form field the issue belongs to, when there is one. */
   field?: string;
   /** For gaps between layers: the missing depth range, so the screen can offer "Mark as not recorded". */
@@ -24,6 +26,7 @@ export function checkBorewell(b: BorewellInput): Issue[] {
   const issues: Issue[] = [];
   const problem = (field: string, message: string) => issues.push({ severity: 'problem', field, message });
   const warning = (field: string, message: string) => issues.push({ severity: 'warning', field, message });
+  const red = (field: string, message: string) => issues.push({ severity: 'warning', red: true, field, message });
 
   if (!b.borewellId?.trim()) problem('borewellId', 'Enter a borewell ID, for example BW-2026-025.');
   if (!b.ownerName?.trim()) warning('ownerName', "The owner's name is empty.");
@@ -46,12 +49,12 @@ export function checkBorewell(b: BorewellInput): Issue[] {
     if (v != null && (!isNum(v) || v < 0)) problem(field, `${label} must be a number of zero or more.`);
   }
   if (isNum(b.totalDepth) && isNum(b.waterLevel) && b.waterLevel > b.totalDepth) {
-    problem('waterLevel', `The water level (${b.waterLevel} ft) is deeper than the borewell (${b.totalDepth} ft).`);
+    red('waterLevel', `The water level (${b.waterLevel} ft) is deeper than the borewell (${b.totalDepth} ft). Check both.`);
   }
   if (isNum(b.pumpLowering) && isNum(b.totalDepth) && b.pumpLowering > b.totalDepth) {
     problem('pumpLowering', `The pump (${b.pumpLowering} ft) is lowered deeper than the borewell (${b.totalDepth} ft).`);
   } else if (isNum(b.pumpLowering) && b.pumpLowering > 0 && isNum(b.waterLevel) && b.pumpLowering <= b.waterLevel) {
-    warning('pumpLowering', `The pump (${b.pumpLowering} ft) is above the water level (${b.waterLevel} ft), so it would run dry. Check both.`);
+    red('waterLevel', `The pump (${b.pumpLowering} ft) is above the water level (${b.waterLevel} ft), so it would run dry. Check both.`);
   }
   if (isNum(b.boreDia) && isNum(b.pipeDia) && b.pipeDia > b.boreDia) {
     warning('pipeDia', `The pipe (${b.pipeDia}") is wider than the hole (${b.boreDia}"). Check both sizes.`);

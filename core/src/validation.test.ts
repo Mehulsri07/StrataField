@@ -18,9 +18,19 @@ describe('checkBorewell', () => {
     expect(hasProblems(checkBorewell({ borewellId: 'BW-1', ownerName: 'A', latitude: 26.8, longitude: 80.9 }))).toBe(false);
   });
 
-  it('refuses a water level deeper than the borewell and warns when the pipe is wider than the hole', () => {
-    const issues = checkBorewell({ borewellId: 'BW-1', ownerName: 'A', totalDepth: 100, waterLevel: 120, boreDia: 6, pipeDia: 8 });
-    expect(issues.map(i => [i.field, i.severity])).toEqual([['waterLevel', 'problem'], ['pipeDia', 'warning']]);
+  it('shows a water level below the borewell or the pump in red, but lets it be saved', () => {
+    const check = (b: object) => checkBorewell({ borewellId: 'BW-1', ownerName: 'A', ...b });
+    const belowBorewell = check({ totalDepth: 100, waterLevel: 120 });
+    const belowPump = check({ totalDepth: 200, waterLevel: 120, pumpLowering: 100 });
+    for (const issues of [belowBorewell, belowPump]) {
+      expect(issues.map(i => [i.field, i.red])).toEqual([['waterLevel', true]]);
+      expect(hasProblems(issues)).toBe(false);
+    }
+    expect(check({ totalDepth: 200, waterLevel: 80, pumpLowering: 100 })).toEqual([]);
+  });
+
+  it('warns when the pipe is wider than the hole', () => {
+    expect(checkBorewell({ borewellId: 'BW-1', ownerName: 'A', boreDia: 6, pipeDia: 8 }).map(i => [i.field, i.severity])).toEqual([['pipeDia', 'warning']]);
   });
 });
 

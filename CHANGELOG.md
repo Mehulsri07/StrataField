@@ -5,6 +5,14 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 
 ## [Unreleased]
 
+### New
+- **Rainwater harvesting tubewells.** New borewell has a **Tubewell type**: Pump (as before) or
+  Rainwater harvesting. A rainwater harvesting tubewell has no pump, so its pump boxes are left out.
+
+### Changed
+- **A water level below the pump or the borewell no longer stops you saving.** It is shown in red,
+  so a slip is easy to spot, and the borewell can be saved as it is.
+
 ## [1.0.16] - 2026-12-28
 
 ### New

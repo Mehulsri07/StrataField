@@ -231,8 +231,8 @@ function RecentColumns({ items }: { items: BorewellListItem[] }) {
                 ))}
                 {b.waterLevel != null && (
                   <>
-                    <path d={`M0 ${y(b.waterLevel)}H${W + 6}`} stroke="var(--water)" strokeWidth="2" />
-                    <text x={W + 10} y={y(b.waterLevel) + 3.5} fontSize="10.5" fill="var(--water)" className="num">{b.waterLevel}</text>
+                    <path d={`M0 ${Math.min(y(b.waterLevel), H)}H${W + 6}`} stroke="var(--water)" strokeWidth="2" />
+                    <text x={W + 10} y={Math.min(y(b.waterLevel), H) + 3.5} fontSize="10.5" fill="var(--water)" className="num">{b.waterLevel}</text>
                   </>
                 )}
                 {depth > 0 && <text x="0" y={y(depth) + 13} fontSize="10.5" fill="var(--muted-foreground)" className="num">{depth} ft</text>}

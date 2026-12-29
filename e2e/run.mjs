@@ -248,9 +248,21 @@ try {
     await __t.choose(document.querySelector('#f-pump-make'), 'KSB');
     await __t.choose(document.querySelector('#f-pump-model'), '3C/20');
     __t.type(document.querySelector('#f-pump-hp'), '2');
-    // A pump above the water would run dry: the form says so, and lets it be corrected.
+    // A pump above the water would run dry: the water level turns red, and it can still be saved.
     __t.type(document.querySelector('#f-pump-lowering'), '30'); await __t.wait(200);
-    const dryWarning = document.querySelector('#f-pump-lowering-msg')?.textContent ?? '';
+    const dryWarning = document.querySelector('#f-water-msg')?.textContent ?? '';
+    const dryRed = document.querySelector('#f-water').getAttribute('aria-invalid') === 'true';
+    const step2 = (name) => [...document.querySelectorAll('main ol button')].find(b => b.innerText.includes(name));
+    step2('Check').click(); await __t.wait(300);
+    const drySaves = !__t.btn('Save borewell').disabled;
+    // Rainwater harvesting has no pump boxes; going back to Pump brings back what was typed.
+    step2('Basics').click();
+    await __t.choose(await __t.until(() => document.querySelector('#f-tubewell-type')), 'Rainwater harvesting');
+    step2('Drilling').click(); await __t.until(() => document.querySelector('#f-water'));
+    const rain = [!!document.querySelector('#f-pump-type'), !!document.querySelector('#f-pump-lowering'), !!document.querySelector('#f-water-msg')].join();
+    step2('Basics').click();
+    await __t.choose(await __t.until(() => document.querySelector('#f-tubewell-type')), 'Pump');
+    step2('Drilling').click(); await __t.until(() => document.querySelector('#f-pump-lowering'));
     __t.type(document.querySelector('#f-pump-lowering'), '80'); await __t.wait(200);
     await __t.choose(document.querySelector('#f-pump-phase'), 'Three phase');
     __t.type(document.querySelector('#f-column-dia'), '50');
@@ -278,7 +290,7 @@ try {
     const shown = [...document.querySelectorAll('main dl > div')].filter(d => /^Pump/.test(d.textContent)).map(d => d.textContent).join(' ; ');
     const column = [...document.querySelectorAll('main dl > div')].find(d => /^Column pipe/.test(d.textContent))?.textContent ?? '';
     const marks = [...document.querySelectorAll('main svg text')].map(t => t.textContent.trim()).filter(t => /^[0-9]+$/.test(t)).join(',');
-    return { id, bwid, gapText, searched, place, dryWarning, shown, column, marks, nagging, named, led, added, fitted: [r.borewell.pumpPhase, r.borewell.columnPipeDia, r.borewell.columnPipeMaterial].join(' | '), pump: [r.borewell.pumpType, r.borewell.pumpMake, r.borewell.pumpModel, r.borewell.pumpHp, r.borewell.pumpLowering].join(' | '), ready: ready.split('\\n')[0], draftCleared: !localStorage.getItem('strata-new-borewell-draft'), source: r.borewell.locationSource,
+    return { id, bwid, gapText, searched, place, dryWarning, dryRed, drySaves, rain, shown, column, marks, nagging, named, led, added, fitted: [r.borewell.pumpPhase, r.borewell.columnPipeDia, r.borewell.columnPipeMaterial].join(' | '), pump: [r.borewell.pumpType, r.borewell.pumpMake, r.borewell.pumpModel, r.borewell.pumpHp, r.borewell.pumpLowering].join(' | '), ready: ready.split('\\n')[0], draftCleared: !localStorage.getItem('strata-new-borewell-draft'), source: r.borewell.locationSource,
       meta: [r.borewell.ownerName, r.borewell.project, r.borewell.area, r.borewell.totalDepth, r.borewell.waterLevel, r.borewell.drillingMethod].join(' | '),
       strata: r.strata.map(l => (l.materialId ?? l.material) + ' ' + l.startDepth + '-' + l.endDepth).join('; '), pipes: r.pipes.map(p => p.pipeType + ' ' + p.startDepth + '-' + p.endDepth).join(', ') };`);
   check("The check step says the new borewell is ready to save", /Ready to save/.test(manual.ready), manual.ready);
@@ -289,7 +301,8 @@ try {
   check("The pump is saved with a new borewell and shown on its page", manual.pump === "Borewell submersible, 4 inch (100 mm) | KSB | 3C/20 | 2 | 80" && manual.added === "Texmo" && /KSB 3C.20 · 2 HP/.test(manual.shown) && /80/.test(manual.shown), manual.pump + " / " + manual.shown + " / added: " + manual.added);
   check("The pump's power supply and the column pipe are saved and shown", manual.fitted === "Three phase | 50 | MS" && /2 HP, three phase/.test(manual.shown) && /50 mm · MS \(mild steel\)/.test(manual.column), manual.fitted + " / " + manual.shown + " / " + manual.column);
   check("The borewell drawing marks the depth where each layer changes", manual.marks === "0,40,50,100", manual.marks);
-  check("A pump lowered above the water level gets a warning", /run dry/.test(manual.dryWarning), manual.dryWarning);
+  check("A water level below the pump is shown in red and can still be saved", /run dry/.test(manual.dryWarning) && manual.dryRed && manual.drySaves, JSON.stringify([manual.dryWarning, manual.dryRed, manual.drySaves]));
+  check("Rainwater harvesting leaves the pump out", manual.rain === "false,false,false", manual.rain);
   check("A problem on the check step names its field and leads to it; steps open in any order", manual.named === "Hole size: type a number here." && manual.led && !manual.nagging, JSON.stringify([manual.named, manual.led, manual.nagging]));
   check("The location source is recorded for a new borewell", manual.source === "typed", manual.source);
   check("The unfinished-borewell draft is cleared after saving", manual.draftCleared);

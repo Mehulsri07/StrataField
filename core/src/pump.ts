@@ -1,3 +1,8 @@
+import type { TubewellType } from './types';
+
+/** What each tubewell type is called on the screens and in exports. */
+export const TUBEWELL_TYPES: Record<TubewellType, string> = { pump: 'Pump', rainwater: 'Rainwater harvesting' };
+
 /** Pump makers offered before any have been typed: the ones on the selection charts and in past logs. */
 export const PUMP_MAKES = ['KSB', 'CRI', 'Kirloskar', 'Bahubali', 'Pluga', 'Varuna', 'Lubi', 'Crompton', 'CG'];
 
