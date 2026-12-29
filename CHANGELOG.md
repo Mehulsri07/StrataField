@@ -5,11 +5,6 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 
 ## [Unreleased]
 
-### Changed
-- **The Map and the Borewells list open faster**, most of all on an older computer or a phone.
-  Scrolling down the Borewells list brings the next borewells by itself.
-- **The phone app is a smaller download.** It no longer carries the computer's user manual.
-
 ## [1.1.0] - 2026-12-29
 
 ### New
@@ -65,6 +60,10 @@ for a version is copied into its GitHub release notes, so write it for the peopl
   so a slip is easy to spot, and the borewell can be saved as it is.
 - **The PDF report says how many pipes, not how many feet.** In its Pipes table, **Quantity** (of
   10 ft pipes) takes the place of the length: 0 to 330 ft is 33.
+- **The Map and the Borewells list open faster**, most of all on an older computer or a phone.
+  Scrolling down the Borewells list brings the next borewells by itself.
+- **The phone app is a smaller download.** It no longer carries the computer's user manual, and it is
+  for 64-bit phones only.
 
 ### Fixed
 - **A long zone name shows in full on the PDF report.** It was cut short with "…". Now it is
