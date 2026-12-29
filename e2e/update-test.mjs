@@ -6,7 +6,7 @@
 //      GitHub Releases),
 //   2. installs the old version and adds a borewell,
 //   3. clicks Settings → Check for updates → Install and restart, like a user,
-//   4. checks the app updated itself to the new version and the borewell is still there.
+//   4. checks the app updated itself to the new version, opened again, and the borewell is still there.
 //
 // Needs: UPDATE_OLD_INSTALLER, UPDATE_NEW_INSTALLER (with .sig next to it), UPDATE_NEW_VERSION.
 import fs from "node:fs";
@@ -29,6 +29,9 @@ fs.mkdirSync(legacyRoot, { recursive: true });
 const installDir = path.join(process.env.LOCALAPPDATA, "StrataField");
 const exe = path.join(installDir, "stratafield.exe");
 const versionOf = (file) => execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Item '${file}').VersionInfo.ProductVersion`], { encoding: "utf8" }).trim();
+const isRunning = () => execFileSync("tasklist", ["/FI", "IMAGENAME eq stratafield.exe", "/NH"], { encoding: "utf8" }).includes("stratafield.exe");
+/** Closes every copy of the app, with the WebView2 processes that belong to it. */
+const closeApp = () => { try { execFileSync("taskkill", ["/IM", "stratafield.exe", "/T", "/F"], { stdio: "ignore" }); } catch { /* not running */ } };
 
 // 1. The pretend release server.
 const served = {
@@ -86,10 +89,18 @@ try {
   }
   check("Install and restart downloads the update and installs it", after === newVersion, `before ${before}, after ${after}; server saw ${requests.join(", ")}`);
 
-  // 4. The updated app opens with the data intact.
+  // The installer is still busy when the new file is in place: it opens the new version as its last
+  // step. That copy has none of this test's window settings, and Windows refuses a second copy with
+  // different ones, so wait for it and close it before starting our own.
   disconnect();
-  try { execFileSync("taskkill", ["/IM", "stratafield.exe", "/F"], { stdio: "ignore" }); } catch { /* not running */ }
+  let opened = false;
+  for (let i = 0; i < 60 && !opened; i++) { opened = isRunning(); if (!opened) await sleep(1000); }
+  check("The updated app opens again by itself", opened);
+  await sleep(3000); // its window's processes have started, so they are closed with it
+  closeApp();
   await sleep(2000);
+
+  // 4. The updated app opens with the data intact.
   app = startApp({ dataDir, legacyRoot });
   await connect({ app, dataDir });
   const reopened = await page(`
@@ -98,9 +109,11 @@ try {
   check("The updated app opens with its data", reopened.version === newVersion && reopened.owner === "Update Test", JSON.stringify(reopened));
 } catch (e) {
   check("Update test finished", false, String(e));
+  const log = path.join(dataDir, "logs", "strata.log");
+  if (fs.existsSync(log)) console.log(`The app's log:\n${fs.readFileSync(log, "utf8").slice(-3000)}`);
 } finally {
   disconnect();
-  try { execFileSync("taskkill", ["/IM", "stratafield.exe", "/F"], { stdio: "ignore" }); } catch { /* not running */ }
+  closeApp();
   server.close();
   const failed = results.filter((r) => !r.ok).length;
   const summary = `${results.length - failed} passed, ${failed} failed`;
