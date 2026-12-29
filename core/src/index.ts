@@ -10,6 +10,7 @@ export * from './validation';
 export * from './layerInfo';
 export * from './numbers';
 export * from './pump';
+export * from './export/fitLines';
 export * from './waterMap';
 export * from './section';
 export * from './elevation';

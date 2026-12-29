@@ -13,6 +13,10 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 - **A water level below the pump or the borewell no longer stops you saving.** It is shown in red,
   so a slip is easy to spot, and the borewell can be saved as it is.
 
+### Fixed
+- **A long zone name shows in full on the PDF report.** It was cut short with "…". Now it is
+  printed in smaller letters, and goes on to the next line when it is longer still.
+
 ## [1.0.16] - 2026-12-28
 
 ### New
