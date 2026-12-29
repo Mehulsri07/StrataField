@@ -1,9 +1,11 @@
 name: CI
 
-# Fast checks on every pull request (about 2-3 minutes). The slow part, building the optimised
-# installer and testing it on a clean machine, runs after merging to main, and on pull requests
-# only when they touch something that can break installing or starting the app.
-# Changes to documentation alone skip CI. The Release workflow always builds and tests the installer.
+# Fast checks on every pull request. Building the installer and testing it on a clean machine runs
+# after merging to main, and on pull requests only when they touch something that can break
+# installing or starting the app. Changes to documentation alone skip CI.
+# Every job starts at once, with the Rust that is already on GitHub's runners. The installer and the
+# phone app are built here without the slowest optimising; the Release workflow does that, and tests
+# the result.
 
 on:
   push:
@@ -73,10 +75,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: . -> target
@@ -113,8 +111,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-
-      - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -201,11 +197,10 @@ jobs:
 
   installer:
     name: Installer build and clean-machine test
-    needs: [check, rust, e2e, changes]
+    needs: [changes]
     # Runs on main and when started by hand; on pull requests only when `changes` says so.
     if: >-
-      always() && needs.check.result == 'success' && needs.rust.result == 'success' && needs.e2e.result == 'success' &&
-      (github.event_name != 'pull_request' || needs.changes.outputs.installer == 'true')
+      always() && (github.event_name != 'pull_request' || needs.changes.outputs.installer == 'true')
     runs-on: windows-latest
     defaults:
       run:
@@ -218,17 +213,18 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
-
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: . -> target
-          shared-key: rust-release
+          shared-key: rust-installer
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - run: npm ci
 
       - name: Build installer
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: npm run tauri -w app -- build
 
       - name: Upload installer
@@ -270,8 +266,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-
-      - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
         with:

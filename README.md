@@ -327,11 +327,12 @@ On the phone, the updater and restart plugins are left out (`#[cfg(desktop)]`, a
   proposes library updates weekly.
 - **CI** (`.github/workflows/ci.yml`): every pull request gets typecheck, lint, unit tests and a
   frontend build on Linux, Rust format, lint and tests on Windows, and the end-to-end and
-  performance tests on Windows. Changes that touch packaging or start-up also build the optimised
+  performance tests on Windows. Changes that touch packaging or start-up also build the
   installer and run a **clean-machine test** (`.github/scripts/installer-test.ps1`), which installs
   the app on a fresh Windows runner, starts it twice, installs over the top and uninstalls, checking
   that data survives; and an **automatic-update test**, which updates an installed older build to a
-  newer one. Changes to the native code also build the phone app. Documentation-only changes skip CI.
+  newer one. Changes to the native code also build the phone app. These builds skip the slowest
+  optimising, which only a release gets. Documentation-only changes skip CI.
 - **Releases** (`.github/workflows/release.yml`): pushing a tag such as `v1.0.7` checks that it
   matches the version in `app/src-tauri/tauri.conf.json`, then builds, signs and tests the
   installer and the phone app. It attaches the installer, its update signature (`.sig`), the phone

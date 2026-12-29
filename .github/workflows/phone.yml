@@ -35,24 +35,34 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: . -> target
-          shared-key: rust-phone
+          shared-key: rust-phone-app
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Gradle itself and the Android libraries.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('app/src-tauri/gen/android/**/*.gradle*', 'app/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties', 'Cargo.lock') }}
+          restore-keys: gradle-
 
       - run: npm ci
 
       - name: Build
         env:
+          SIGNED: ${{ inputs.signed }}
           ANDROID_KEYSTORE: ${{ inputs.signed && format('{0}/stratafield.jks', runner.temp) || '' }}
           ANDROID_KEYSTORE_PASSWORD: ${{ inputs.signed && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          # Only a release needs the slowest optimising.
+          if [ "$SIGNED" != true ]; then export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16; fi
           npm run tauri -w app -- android build --apk --target aarch64 armv7
 
       - name: Check the signature
