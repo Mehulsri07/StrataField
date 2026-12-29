@@ -5,10 +5,13 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 
 ## [Unreleased]
 
+## [1.0.16] - 2026-12-28
+
 ### New
 - **StrataField on the phone.** There is now an Android app (Android 8 or later) to take to the
   site. It holds a copy of every borewell to look up without internet: search, the map, and each
-  borewell's drawing, layers, pipes and water readings.
+  borewell's drawing, layers, pipes and water readings. The phone app is new and is not in the
+  download below, which is for the computer; it is put on the phone separately.
 - **Record a borewell on site.** On the phone, **New** takes the details, layers and pipes, photos
   from the camera, and the exact position from the phone's GPS.
 - **Sync with the computer.** At home, one button on the phone sends its new borewells to the
