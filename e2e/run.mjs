@@ -66,9 +66,10 @@ try {
     document.querySelector('main tbody tr').click();
     await __t.until(() => [...document.querySelectorAll('[role="tab"]')].length > 0);
     return [...document.querySelectorAll('[role="tab"]')].map(t => t.innerText).join(' / ');`);
-  check("The borewell opens from the list with its layers", detail.includes(`Layers & pipes (${LEGACY.layers})`), detail);
+  const shownLayers = await page(`return document.querySelectorAll('main button[aria-label$="Show details"]').length`);
+  check("The borewell opens from the list with its layers", detail.includes('Water (') && shownLayers === LEGACY.layers, `${detail}; ${shownLayers} layers`);
   const popup = await page(`
-    const layer = await __t.until(() => document.querySelector('svg [role="button"][aria-label$="Show details"]'));
+    const layer = await __t.until(() => document.querySelector('main button[aria-label$="Show details"]'));
     layer.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     const d = await __t.until(() => document.querySelector('[role="dialog"]'));
     const t = d.innerText; __t.btn('Close', d)?.click(); await __t.wait(400); return t;`);
@@ -126,7 +127,7 @@ try {
     // What a borewell with details missing looks like in the list, and the filter for them.
     location.hash = '#/borewells?missing=1';
     await __t.until(() => [...document.querySelectorAll('main tbody tr')].some(r => /Chinhat other layout/.test(r.innerText)), 8000);
-    const missing = [...document.querySelectorAll('main tbody tr')].map(r => r.innerText.split('\\t').pop().trim());
+    const missing = [...document.querySelectorAll('main tbody tr')].map(r => r.innerText.split('\\t')[0].split('\\n').pop().trim());
     // Removed again so the counts later in this run stay as they were.
     if (ex) { await __t.invoke('borewell_delete', { id: ex.borewell.id }); await __t.invoke('borewell_delete_permanently', { id: ex.borewell.id }); }
     return { status, kept, missing, waits, nextJob, layers: ex?.strata.map(l => l.startDepth + '-' + l.endDepth + ' ' + l.material).join(', ') };`);
@@ -289,7 +290,7 @@ try {
     await __t.until(() => /Pump lowered to/.test(__t.text()));
     const shown = [...document.querySelectorAll('main dl > div')].filter(d => /^Pump/.test(d.textContent)).map(d => d.textContent).join(' ; ');
     const column = [...document.querySelectorAll('main dl > div')].find(d => /^Column pipe/.test(d.textContent))?.textContent ?? '';
-    const marks = [...document.querySelectorAll('main svg text')].map(t => t.textContent.trim()).filter(t => /^[0-9]+$/.test(t)).join(',');
+    const marks = [...new Set([...document.querySelectorAll('main button[aria-label$="Show details"]')].flatMap(b => b.innerText.match(/([0-9]+) to ([0-9]+)/)?.slice(1) ?? []))].join(',');
     return { id, bwid, gapText, searched, place, dryWarning, dryRed, drySaves, rain, shown, column, marks, nagging, named, led, added, fitted: [r.borewell.pumpPhase, r.borewell.columnPipeDia, r.borewell.columnPipeMaterial].join(' | '), pump: [r.borewell.pumpType, r.borewell.pumpMake, r.borewell.pumpModel, r.borewell.pumpHp, r.borewell.pumpLowering].join(' | '), ready: ready.split('\\n')[0], draftCleared: !localStorage.getItem('strata-new-borewell-draft'), source: r.borewell.locationSource,
       meta: [r.borewell.ownerName, r.borewell.project, r.borewell.area, r.borewell.totalDepth, r.borewell.waterLevel, r.borewell.drillingMethod].join(' | '),
       strata: r.strata.map(l => (l.materialId ?? l.material) + ' ' + l.startDepth + '-' + l.endDepth).join('; '), pipes: r.pipes.map(p => p.pipeType + ' ' + p.startDepth + '-' + p.endDepth).join(', ') };`);
@@ -385,7 +386,7 @@ try {
     const one = document.querySelector('main tbody tr').innerText;
     __t.type(document.querySelector('input[type="search"]'), ''); await __t.wait(600);
     __t.btn('No location').click(); await __t.wait(1000);
-    return { one, noLocation: [...document.querySelectorAll('main tbody tr')].map(r => r.innerText.split('\\t')[0]) };`);
+    return { one, noLocation: [...document.querySelectorAll('main tbody tr')].map(r => r.innerText) };`);
   check("Search finds a borewell by owner", /E2E Owner/.test(search.one), search.one.split("\t").slice(0, 2).join(" "));
   check("The No location filter lists only borewells without a location", search.noLocation.length === 1 && search.noLocation[0].includes(LEGACY.borewellId), search.noLocation.join(", "));
 
@@ -502,7 +503,7 @@ try {
   const report = await page(`
     window.__pdf = null; window.__STRATA_TEST_KEEP__ = (bytes) => { window.__pdf = bytes; };
     location.hash = '#/'; await __t.wait(300); location.hash = '#/borewell/${manual.bwid}';
-    await __t.until(() => document.querySelector('main h1')?.textContent.includes('${manual.id}') && __t.btn('Make PDF report'), 8000); await __t.wait(400);
+    await __t.until(() => document.querySelector('main header')?.textContent.includes('${manual.id}') && __t.btn('Make PDF report'), 8000); await __t.wait(400);
     __t.btn('Make PDF report').click();
     await __t.until(() => window.__pdf, 30000).catch(() => {});
     delete window.__STRATA_TEST_KEEP__;
@@ -666,11 +667,12 @@ try {
     const b = await __t.invoke('borewell_create', { input: { borewellId: 'LABELS-1', ownerName: 'Label test', city: 'Lucknow', date: '2026-09-01', totalDepth: 200, waterLevel: 108, pumpLowering: 158 } });
     await __t.invoke('strata_save', { borewellId: b.id, layers: [{ startDepth: 0, endDepth: 135, material: 'Clay' }, { startDepth: 135, endDepth: 175, material: 'Sand' }, { startDepth: 175, endDepth: 200, material: 'Clay' }] });
     location.hash = '#/borewell/' + b.id;
-    const pump = await __t.until(() => [...document.querySelectorAll('main svg text')].find(t => t.textContent === 'Pump 158 ft'), 10000);
-    const beside = [...pump.closest('svg').querySelectorAll('text')].filter(t => /^(Pump|Water|Sand|Clay) /.test(t.textContent))
-      .map(t => ({ name: t.textContent, y: Number(t.getAttribute('y')) }));   // 11 px text: baselines closer than that touch
-    return { names: beside.map(t => t.name), covered: beside.flatMap((a, i) => beside.slice(i + 1).filter(o => Math.abs(a.y - o.y) < 11).map(o => a.name + ' / ' + o.name)) };`);
-  check("The drawing keeps a layer's name clear of the pump and water labels", labels.names.includes("Sand 135–175") && labels.covered.length === 0, JSON.stringify(labels));
+    const find = () => [...document.querySelectorAll('main button[aria-label$="Show details"], main div')].filter(e => e.tagName === 'BUTTON' || /^(Pump|Water)[0-9]+ ft$/.test(e.textContent));
+    await __t.until(() => find().some(e => e.textContent === 'Pump158 ft'), 10000);
+    const beside = find().map(e => ({ name: (e.ariaLabel ?? e.textContent).split('.')[0], box: e.getBoundingClientRect() }));
+    const touch = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    return { names: beside.map(t => t.name), covered: beside.flatMap((a, i) => beside.slice(i + 1).filter(o => touch(a.box, o.box)).map(o => a.name + ' / ' + o.name)) };`);
+  check("The drawing keeps a layer's name clear of the pump and water labels", labels.names.includes("Sand, 135 to 175 ft") && labels.names.includes("Water108 ft") && labels.covered.length === 0, JSON.stringify(labels));
 
   // ── Borewells recorded on the phone, shared as a file ──────────────────
   const phone = await page(`

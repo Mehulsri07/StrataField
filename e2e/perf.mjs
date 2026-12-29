@@ -68,10 +68,10 @@ try {
   await timed("Search narrows the list", 1500, `
     __t.type(document.querySelector('input[type="search"]'), 'PERF-04321');
     await __t.until(() => document.querySelectorAll('main tbody tr').length === 1, 30000);
-    return document.querySelector('main tbody tr').innerText.split('\\t')[0];`);
+    return document.querySelector('main tbody tr').innerText.replace(/\\s+/g, ' ');`);
   await timed("A borewell opens", 1500, `
     document.querySelector('main tbody tr').click();
-    await __t.until(() => /PERF-04321/.test(document.querySelector('main h1')?.innerText ?? '') && document.querySelector('svg [role="button"]'), 30000);
+    await __t.until(() => /PERF-04321/.test(document.querySelector('main header')?.innerText ?? '') && document.querySelector('main button[aria-label$="Show details"]'), 30000);
     return 'detail with drawing';`);
   await timed("Home shows (numbers, water over the years, newest, zones)", 6000, `
     location.hash = '#/';

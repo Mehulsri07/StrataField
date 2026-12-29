@@ -14,6 +14,12 @@ for a version is copied into its GitHub release notes, so write it for the peopl
   buttons and menu items.
 - **Home is redrawn.** The newest borewells stand side by side with their soil and water, a map
   shows how deep the water is in each place, and **things to fix** has a button for each one.
+- **The Borewells list shows more of each borewell.** Each row has a bigger drawing of the soil, longer
+  for a deeper borewell. On a wide window, clicking a row shows that borewell beside the list, with
+  its layers named; click it again, or **Open borewell**, to open its page.
+- **A borewell's page has one large drawing**, with every layer named beside it and the water, pump
+  and pipes marked at their depths. It takes the place of the Overview and Layers & pipes tabs. The
+  Pipes table counts 10 ft pipes, and a small map shows where the borewell is.
 - **Every screen opens at its top**, not where the last one was scrolled to.
 - **A water level below the pump or the borewell no longer stops you saving.** It is shown in red,
   so a slip is easy to spot, and the borewell can be saved as it is.

@@ -76,3 +76,30 @@ export function describeLayer(
     pipes,
   };
 }
+
+/**
+ * Where to write each layer beside a drawing `height` px tall: at the layer's own depth, but every
+ * row at least `min` px high, so the names of thin layers never sit on top of each other. Thick layers
+ * give up the room. Rows run past `height` only when there are too many of them to fit.
+ */
+export function layerRows<T extends { startDepth: number; endDepth: number }>(layers: T[], depth: number, height: number, min: number): { layer: T; top: number; height: number }[] {
+  const parts: { layer: T | null; h: number }[] = [];
+  let at = 0;
+  for (const layer of [...layers].sort((a, b) => a.startDepth - b.startDepth)) {
+    if (layer.startDepth > at) parts.push({ layer: null, h: ((layer.startDepth - at) / depth) * height });
+    parts.push({ layer, h: Math.max(min, ((layer.endDepth - layer.startDepth) / depth) * height) });
+    at = Math.max(at, layer.endDepth);
+  }
+  if (depth > at) parts.push({ layer: null, h: ((depth - at) / depth) * height });
+  const floor = (p: { layer: T | null }) => (p.layer ? min : 0);
+  const extra = parts.reduce((s, p) => s + p.h, 0) - height;
+  const slack = parts.reduce((s, p) => s + p.h - floor(p), 0);
+  const keep = extra <= 0 || slack <= 0 ? 1 : Math.max(0, 1 - extra / slack);
+  let top = 0;
+  return parts.flatMap((p) => {
+    const h = floor(p) + (p.h - floor(p)) * keep;
+    const row = p.layer ? [{ layer: p.layer, top, height: h }] : [];
+    top += h;
+    return row;
+  });
+}

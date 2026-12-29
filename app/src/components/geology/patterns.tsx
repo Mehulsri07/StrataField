@@ -55,7 +55,7 @@ export function MaterialSwatch({ color, pattern, size = 14, className }: { color
 }
 
 /**
- * Small horizontal strip of a borewell's layers, with the water level marked in blue.
+ * Small horizontal strip of a borewell's layers, with a blue bar under the part that is below the water.
  * With `onLayerClick`, each layer can be clicked (or reached with Tab and opened with Enter).
  */
 export function StrataStrip({
@@ -68,8 +68,8 @@ export function StrataStrip({
   const x = (d: number) => Math.min(width, (d / depth) * width);
   const label = `${strata.length} layers${waterLevel != null ? `, water at ${waterLevel} ft` : ""}`;
   return (
-    <svg width={width} height={height + 6} viewBox={`0 0 ${width} ${height + 6}`} role="img" aria-label={label} className={className}>
-      <rect x="0" y="3" width={width} height={height} fill="var(--muted)" />
+    <svg width={width} height={height + 7} viewBox={`0 0 ${width} ${height + 7}`} role="img" aria-label={label} className={className}>
+      <rect width={width} height={height} fill="var(--muted)" />
       {strata.map((l) => {
         const w = Math.max(0, x(l.endDepth) - x(l.startDepth));
         const open = onLayerClick && ((e: { stopPropagation: () => void }) => { e.stopPropagation(); onLayerClick(l); });
@@ -84,13 +84,13 @@ export function StrataStrip({
             onKeyDown={open ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(e); } } : undefined}
           >
             <title>{`${l.material}, ${l.startDepth} to ${l.endDepth} ft`}</title>
-            <rect x={x(l.startDepth)} y="3" width={w} height={height} fill={l.color} />
-            <rect x={x(l.startDepth)} y="3" width={w} height={height} fill={patternFill(l.pattern)} />
-            {open && <rect x={x(l.startDepth) + 0.75} y="3.75" width={Math.max(0, w - 1.5)} height={height - 1.5} fill="none" stroke="var(--primary)" strokeWidth="1.5" className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
+            <rect x={x(l.startDepth)} width={w} height={height} fill={l.color} />
+            <rect x={x(l.startDepth)} width={w} height={height} fill={patternFill(l.pattern)} />
+            {open && <rect x={x(l.startDepth) + 0.75} y="0.75" width={Math.max(0, w - 1.5)} height={height - 1.5} fill="none" stroke="var(--primary)" strokeWidth="1.5" className="opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />}
           </g>
         );
       })}
-      {waterLevel != null && <path d={`M${x(waterLevel)} 0V${height + 6}`} stroke="var(--water)" strokeWidth="2" pointerEvents="none" />}
+      {waterLevel != null && <rect x={Math.min(x(waterLevel), width - 3)} y={height + 1} width={Math.max(3, width - x(waterLevel))} height="6" fill="var(--water)" pointerEvents="none" />}
     </svg>
   );
 }

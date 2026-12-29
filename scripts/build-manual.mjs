@@ -183,7 +183,7 @@ async function takeShots() {
     // One borewell: its page, a layer's details, and editing layers.
     await go(`#/borewell/${ids[1]}`, 1500);
     await shot("borewell");
-    await page(`document.querySelector('svg [role="button"][aria-label$="Show details"]').dispatchEvent(new MouseEvent('click', { bubbles: true })); await __t.until(() => document.querySelector('[role="dialog"]')); return true;`);
+    await page(`document.querySelector('main button[aria-label$="Show details"]').dispatchEvent(new MouseEvent('click', { bubbles: true })); await __t.until(() => document.querySelector('[role="dialog"]')); return true;`);
     await shot("layer-details");
     await page(`__t.btn('Close', document.querySelector('[role="dialog"]'))?.click(); await __t.wait(300); return true;`);
     await go(`#/borewell/${ids[1]}/layers`, 1500);
