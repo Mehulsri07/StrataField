@@ -1,14 +1,19 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Compass } from "lucide-react";
+import { Compass, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "cn";
 import { text } from "@/text";
 import { isPhone } from "@/lib/platform";
 
 /** Page frame: every screen starts at the same left edge, whatever its width, and keeps the same padding. */
-export function Page({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid max-w-[1320px] gap-7 px-8 pt-7 pb-12", isPhone && "grid-cols-[minmax(0,1fr)] gap-5 px-4 pt-4 pb-6", className)}>{children}</div>;
+export function Page({ children, className, full }: {
+  children: ReactNode; className?: string;
+  /** The screen fills the window: the header, then a `MAP_ROW` down to the bottom. */
+  full?: boolean;
+}) {
+  return <div data-full={full || undefined} className={cn("grid max-w-[1320px] gap-7 px-8 pt-7 pb-12", full && "flex h-full max-w-none flex-col gap-0 pb-0", isPhone && "grid-cols-[minmax(0,1fr)] gap-5 px-4 pt-4 pb-6", className)}>{children}</div>;
 }
 
 /** The dark band every screen on the computer starts with; `children` go under the title, still in the band. */
@@ -28,6 +33,22 @@ export function PageHeader({ back, title, sub, actions, children }: { back?: Rea
       </div>
       {children}
     </header>
+  );
+}
+
+/** A map with a panel beside it, from edge to edge under the header. */
+export const MAP_ROW = "-mx-8 -mt-3 grid min-h-[460px] flex-1 grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_400px]";
+
+/** The controls in a dark band: a white search box, lists to choose from, and buttons that stay pressed. */
+export const BAND_BOX = "h-14! gap-3 rounded-lg px-4 font-medium dark:bg-transparent";
+export const bandToggle = (on: boolean) => cn("h-14 rounded-lg border-2 px-4.5 text-base", on && "border-white bg-white text-[#07384a] hover:bg-white/90 hover:text-[#07384a]");
+
+export function BandSearch({ label, ...props }: ComponentProps<typeof Input> & { label: string }) {
+  return (
+    <div className="relative flex-[1_1_220px]">
+      <Search className="pointer-events-none absolute top-1/2 left-4.5 size-5.5 -translate-y-1/2 text-[#5a6774]" aria-hidden="true" />
+      <Input type="search" aria-label={label} className="h-14 border-0 bg-white pl-13 text-lg font-medium text-[#16202a] placeholder:text-[#5a6774] dark:bg-white" {...props} />
+    </div>
   );
 }
 

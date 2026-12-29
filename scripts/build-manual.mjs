@@ -169,9 +169,8 @@ async function takeShots() {
     await page(`__t.btn('These columns are right').click(); await __t.wait(300); [...document.querySelectorAll('main button')].find(b => /^Import 2 borewells/.test(b.innerText)).click(); await __t.until(() => /See all borewells/.test(__t.text()), 20000).catch(() => { throw new Error('Import did not finish: ' + [...document.querySelectorAll('[data-sonner-toast]')].map(t => t.innerText).join(' | ') + ' || ' + __t.text().slice(0, 400)); }); delete window.__STRATA_TEST_CHOOSE__; return true;`);
 
     // Add locations, before the imported borewells are given one.
-    await page(`location.hash = '#/locate'; await __t.until(() => document.querySelector('[role="dialog"] .leaflet-container'), 8000); return true;`);
+    await page(`location.hash = '#/locate'; await __t.until(() => document.querySelector('main .leaflet-container'), 8000); return true;`);
     await shot("locate", 2500);
-    await page(`__t.btn('Stop for now').click(); await __t.wait(300); return true;`);
 
     await go("#/", 1800);
     await shot("home");
@@ -193,15 +192,15 @@ async function takeShots() {
     await go("#/map", 4000);
     await shot("map", 1500);
     await go(`#/map?select=${ids[0]}`, 4000);
-    await page(`[...document.querySelectorAll('.strata-cluster')].find(c => c.innerText.trim() === '2')?.click(); await __t.until(() => /borewells here/.test(document.querySelector('.leaflet-popup-content')?.textContent ?? ''), 8000).catch(() => {}); return true;`);
+    await page(`[...document.querySelectorAll('.strata-count')].find(c => c.innerText.trim() === '2')?.click(); await __t.until(() => /borewells here/.test(document.querySelector('.leaflet-popup-content')?.textContent ?? ''), 8000).catch(() => {}); return true;`);
     await shot("map-same-spot", 1500);
 
     // Cross-section.
     await go("#/section", 2500);
     await page(`__t.btn('North to south').click(); await __t.wait(2500); return true;`);
+    await shot("section-drawing", 1500);
+    await scrollTo(`document.querySelector('main .leaflet-container')`);
     await shot("section-line", 1500);
-    await scrollTo(`[...document.querySelectorAll('main h2')].find(h => /Layers along the line/.test(h.innerText))`);
-    await shot("section-drawing");
 
     await go("#/export");
     await shot("export");
