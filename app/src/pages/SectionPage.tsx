@@ -35,7 +35,7 @@ const midIcon = L.divIcon({ className: "", html: `<div class="strata-mid" title=
 function FitLine({ path, trigger }: { path: LatLon[]; trigger: number }) {
   const map = useMap();
   useEffect(() => {
-    if (path.length >= 2 && trigger) map.fitBounds(path, { padding: [40, 40] });
+    if (path.length >= 2 && trigger) map.fitBounds(path, { padding: [40, 40], animate: false });
   }, [map, trigger]); // eslint-disable-line react-hooks/exhaustive-deps -- only when a new line is chosen
   return null;
 }

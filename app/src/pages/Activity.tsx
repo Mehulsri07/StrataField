@@ -45,7 +45,7 @@ export function Activity() {
         {history.error && <p role="alert" className="text-base text-destructive">{history.error}</p>}
         {[...days].map(([day, rows]) => (
           <section key={day}>
-            <h2 className="pb-3 text-[30px] leading-tight">{day}</h2>
+            <h2 className="pb-3 text-[30px] leading-tight first-letter:uppercase">{day}</h2>
             <ol className="border-b border-border">
               {rows.map((h) => {
                 const Icon = ICON[h.action] ?? Pencil;

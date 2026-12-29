@@ -225,7 +225,8 @@
         text-wrap: balance;
     }
     h1,
-    h2 {
+    h2,
+    h3 {
         font-weight: 800;
         font-stretch: semi-condensed;
     }
