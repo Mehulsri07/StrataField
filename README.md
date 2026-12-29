@@ -37,7 +37,7 @@ It is written for people in the field rather than for developers. Screens are st
 is plain, and everything except address look-up works without internet. All data stays on the
 computer it is installed on.
 
-**Current version: 1.0.16.** Pilot city: Lucknow.
+**Current version: 1.1.0.** Pilot city: Lucknow.
 
 ## Features
 
@@ -337,6 +337,18 @@ On the phone, the updater and restart plugins are left out (`#[cfg(desktop)]`, a
   installer and the phone app. It attaches the installer, its update signature (`.sig`), the phone
   app (`StrataField_x.y.z.apk`) and `latest.json` to a **draft** GitHub release, which is published by hand.
 
+**Which number comes next.** The biggest change since the last release decides, and the numbers
+after the one that goes up start again at 0:
+
+| Change | Goes up by | Example |
+|---|---|---|
+| **Complete turnover**: the app is rebuilt or works in a new way | 1.0.0 | 1.4.2 → 2.0.0 |
+| **Major change**: a big new feature or a new look | 0.1.0 | 1.0.16 → 1.1.0 |
+| **Minor change**: fixes and small improvements | 0.0.1 | 1.1.0 → 1.1.1 |
+
+If it is a close call between two, take the smaller one. Published versions keep their numbers, because
+installed copies only update to a higher one.
+
 **To release a version:** set the same version in `app/package.json`, `app/src-tauri/Cargo.toml` and
 `app/src-tauri/tauri.conf.json`; turn the "Unreleased" section at the top of
 [CHANGELOG.md](CHANGELOG.md) into a section for that version (it becomes the "What's new" part of
@@ -348,7 +360,7 @@ tag; then check the draft release and publish it.
 Installed copies check for a newer version once a day, using the `latest.json` of the newest
 **published** release. When there is one they show "StrataField x.y.z is available"; choosing
 **Install and restart** downloads it, closes the app, updates it and opens it again. Settings →
-About also has **Check for updates**.
+Map & app also has **Check for updates**.
 
 Updates are **signed**, and an installed copy only accepts an update signed with the project's key.
 The public half of the key is in `tauri.conf.json` (`plugins.updater.pubkey`). The private half and

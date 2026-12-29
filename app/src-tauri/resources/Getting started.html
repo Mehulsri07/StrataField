@@ -71,7 +71,7 @@
   <p>The menu on the left has everything:</p>
   <ul>
     <li><b class="ui">Home</b>: the main numbers, a water-depth map of the city, recently added borewells, and anything that needs attention.</li>
-    <li><b class="ui">Borewells</b>: the full list. Click a row to open a borewell.</li>
+    <li><b class="ui">Borewells</b>: the full list. Click a row to see a borewell beside the list, and click it again to open its page.</li>
     <li><b class="ui">Map</b>: where the borewells are.</li>
     <li><b class="ui">Cross-section</b>: the soil layers underground along a line you draw.</li>
     <li><b class="ui">New borewell</b>, <b class="ui">Import Excel</b>, <b class="ui">Export</b>: adding and sharing data.</li>
@@ -83,22 +83,22 @@
   <h2 id="add">4. Adding a borewell</h2>
   <p>Choose <b class="ui">New borewell</b>. The steps are shown across the top; you can go back to any step.</p>
   <ol>
-    <li><b>Basics</b>: the borewell ID (suggested for you), owner and zone.</li>
+    <li><b>Basics</b>: the borewell ID (suggested for you), owner, zone and tubewell type (Pump, or Rainwater harvesting, which has no pump).</li>
     <li><b>Location</b>: choose one of these ways, the first being the most accurate:
       <ul>
         <li><b class="ui">Use a photo's GPS</b>: pick a phone photo taken at the borewell; its position is read from it.</li>
-        <li><b class="ui">Or paste coordinates</b>: from a phone or GPS unit, for example <code>26.8930, 80.9420</code>.</li>
-        <li><b class="ui">Pick on the map</b>: search for a place to go there, then click the spot.</li>
-        <li><b class="ui">Search for the address</b>: approximate; needs internet.</li>
+        <li><b>Paste the coordinates</b>: from a phone or GPS unit, for example <code>26.8930, 80.9420</code>.</li>
+        <li><b>Click the spot on the map</b>: zoom in first, so it is exact.</li>
+        <li><b class="ui">Search for the address</b>: opens a larger map at the address; click the exact spot if you can see it. Needs internet.</li>
       </ul>
       StrataField remembers which way was used, so everyone knows how exact the location is.</li>
     <li><b>Drilling &amp; water</b>: total depth, water level, pipe size, drilling method.</li>
-    <li><b>Layers &amp; pipes</b>: use <b class="ui">Add layer</b> for each soil layer from the top down, and <b class="ui">Add pipe piece</b> for the pipes. If a depth range was not recorded, StrataField points out the gap: choose <b class="ui">Mark … ft as not recorded</b>. Unknown depths are never filled in by guessing.</li>
+    <li><b>Layers &amp; pipes</b>: click the soil you reached, from the top down, and type where it ends. For the pipes, use <b class="ui">Add plain pipe</b> and <b class="ui">Add screen pipe</b>. If a depth range was not recorded, StrataField points out the gap: choose <b class="ui">Mark … ft as not recorded</b>. Unknown depths are never filled in by guessing.</li>
     <li><b>Photos &amp; files</b>: optional; add site photos and documents.</li>
     <li><b>Check &amp; save</b>: shows anything that must be fixed first, then <b class="ui">Save borewell</b>.</li>
   </ol>
   <div class="tip">If you close the window halfway, your unfinished borewell is kept and waiting next time.</div>
-  <p>To change a borewell later, open it and use <b class="ui">Edit details</b> or <b class="ui">Edit layers &amp; pipes</b>. Changes to layers save by themselves. Click any layer in a drawing to see what it is and at what depth.</p>
+  <p>To change a borewell later, open it and use <b class="ui">Edit details</b> or <b class="ui">Edit layers</b>. Changes to layers save by themselves. Click any layer in a drawing to see what it is and at what depth.</p>
 
   <h2 id="import">5. Adding borewells from Excel</h2>
   <ol>
@@ -109,10 +109,10 @@
   </ol>
 
   <h2 id="find">6. Finding a borewell</h2>
-  <p>Press <kbd>Ctrl</kbd> + <kbd>K</kbd> anywhere, or use <b class="ui">Find a borewell…</b> at the top, and type an ID, owner or area. On the <b class="ui">Borewells</b> screen you can also filter by zone, soil type, depth, water level and date, or show only borewells with <b class="ui">No location</b>.</p>
+  <p>Press <kbd>Ctrl</kbd> + <kbd>K</kbd> anywhere, or use <b class="ui">Find a borewell…</b> in the menu, and type an ID, owner or area. On the <b class="ui">Borewells</b> screen you can also filter by zone, soil type, depth, water level and date, or show only borewells with <b class="ui">No location</b>.</p>
 
   <h2 id="map">7. The map and water depths</h2>
-  <p>The map shows each borewell as a dot. Colours show how deep the water is: darker means deeper. The colours are estimates and are only drawn within 500 m of a borewell, so zoom in to see them. Click a dot to see that borewell.</p>
+  <p>The map shows the water level of each borewell. Where borewells are close together, one number gives their typical level. Colours show how deep the water is: darker means deeper. The colours are estimates and are only drawn within 500 m of a borewell, so zoom in to see them. Click a borewell to see it beside the map.</p>
 
   <h2 id="section">8. Seeing the layers between borewells</h2>
   <ol>
@@ -131,19 +131,19 @@
 
   <h2 id="offline">10. Using it without internet</h2>
   <p>Everything works without internet except looking up an address. For the map to show streets offline, for example at a drilling site, download it once while connected:</p>
-  <p><b class="ui">Settings &amp; backup</b> → <b>Map without internet</b> → <b class="ui">Download the Lucknow map</b> (about 6 MB).</p>
+  <p><b class="ui">Settings &amp; backup</b> → <b>Map &amp; app</b> → <b class="ui">Download the Lucknow map</b> (about 6 MB).</p>
 
   <h2 id="backup">11. Keeping your data safe</h2>
   <ul>
     <li>StrataField makes a <b>backup every day</b> by itself and keeps the last 10. You can also choose <b class="ui">Back up now</b> on Home or in Settings.</li>
-    <li>Backups on the computer alone are lost if it breaks or is stolen. <b>Set up a second copy</b>: in <b class="ui">Settings &amp; backup</b> → <b>A second copy of your backups</b>, choose <b class="ui">Choose a folder…</b> and pick a folder on a USB drive, or one that OneDrive or Google Drive keeps in the cloud. From then on every backup is copied there too. If the USB drive is not plugged in, Home tells you, and <b class="ui">Copy now</b> catches up.</li>
+    <li>Backups on the computer alone are lost if it breaks or is stolen. <b>Set up a second copy</b>: in <b class="ui">Settings &amp; backup</b> → <b>Backups</b>, under <b>A second copy</b>, choose <b class="ui">Choose a folder…</b> and pick a folder on a USB drive, or one that OneDrive or Google Drive keeps in the cloud. From then on every backup is copied there too. If the USB drive is not plugged in, Home tells you, and <b class="ui">Copy now</b> catches up.</li>
     <li>To go back to an earlier state, choose <b class="ui">Restore</b> next to a backup. A copy of how things are now is saved first, so a restore can be undone.</li>
     <li>Deleting a borewell moves it to the <b class="ui">Recycle bin</b>, from where it can be restored.</li>
   </ul>
   <div class="note">Your data is in the folder <code>%APPDATA%\Strata</code>. Settings shows it and can open it. Do not edit files there by hand.</div>
 
   <h2 id="updates">12. Updates</h2>
-  <p>When a newer StrataField is available, a message offers <b class="ui">Install and restart</b>. StrataField closes, updates and opens again in about a minute; your data is not touched. You can also check in <b class="ui">Settings &amp; backup</b> → <b>About</b> → <b class="ui">Check for updates</b>. Nothing is installed unless you choose to.</p>
+  <p>When a newer StrataField is available, a message offers <b class="ui">Install and restart</b>. StrataField closes, updates and opens again in about a minute; your data is not touched. You can also check in <b class="ui">Settings &amp; backup</b> → <b>Map &amp; app</b> → <b class="ui">Check for updates</b>. Nothing is installed unless you choose to.</p>
 
   <h2 id="uninstall">13. Moving to another computer, or uninstalling</h2>
   <ul>

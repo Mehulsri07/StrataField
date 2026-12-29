@@ -19,7 +19,7 @@ For people who will use StrataField on their computer or phone.
    just for you.
 5. Open **StrataField** from the Start menu. **Getting started with StrataField**, a short guide
    you can print, and the **StrataField User Manual**, a PDF with pictures of every screen, are in
-   the Start menu too, and in the app under Settings & backup → About.
+   the Start menu too, and in the app under Settings & backup → Map & app.
 
 ## The first time it opens
 
@@ -31,12 +31,12 @@ message says how many. The older app's file is only read, never changed.
 Your borewells, photos and files are kept in `%APPDATA%\Strata` (Settings & backup shows the exact
 folder and has a button to open it). StrataField makes a backup every day by itself and keeps the
 last 10. To protect against the computer failing, choose a USB drive or cloud folder under
-**Settings & backup → A second copy of your backups**: every backup is then copied there too.
+**Settings & backup → Backups → A second copy**: every backup is then copied there too.
 
 ## Updating
 
 StrataField checks for a newer version once a day. When there is one, choose **Install and
-restart**; you can also use **Settings & backup → About → Check for updates**. Your data stays as it
+restart**; you can also use **Settings & backup → Map & app → Check for updates**. Your data stays as it
 is, and a backup is made before anything is upgraded. (Copies from version 1.0.0 need the newer
 installer run once by hand; after that, updates are automatic.)
 
@@ -53,15 +53,14 @@ After that the phone app updates itself: when it says a newer version is availab
 **Update**, then **Update** again when Android asks. You can also look under **More → Check for
 updates**. The borewells on the phone stay.
 
-If the phone has a StrataField from before 1.0.17, Android may refuse the new one. Then **sync with
+If the phone has a StrataField from before 1.1.0, Android may refuse the new one. Then **sync with
 the computer first**, uninstall the old app, install the new one and pair it again. Uninstalling
 removes borewells that were not sent to the computer.
 
 ## Using it without internet
 
 Everything works without internet except looking up an address. To see streets on the map without
-internet, download the map once: **Settings & backup → Map without internet → Download the Lucknow
-map** (about 6 MB).
+internet, download the map once: **Settings & backup → Map & app → Download the Lucknow map** (about 6 MB).
 
 ## Uninstalling
 
