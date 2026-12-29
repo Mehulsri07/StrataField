@@ -41,7 +41,7 @@ jobs:
         with:
           workspaces: . -> target
           shared-key: rust-phone-app
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: true
 
       # Gradle itself and the Android libraries.
       - uses: actions/cache@v6

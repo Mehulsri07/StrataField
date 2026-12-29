@@ -80,7 +80,7 @@ jobs:
           workspaces: . -> target
           # One cache shared by all branches, refreshed from main.
           shared-key: rust-checks
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: true
 
       # tauri::generate_context! needs the frontend folder to exist. The real frontend is built and
       # checked in the other job, so a placeholder page is enough here (saves installing Node).
@@ -116,7 +116,7 @@ jobs:
         with:
           workspaces: . -> target
           shared-key: rust-e2e
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: true
 
       - run: npm ci
 
@@ -217,7 +217,7 @@ jobs:
         with:
           workspaces: . -> target
           shared-key: rust-installer
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: true
 
       - run: npm ci
 
