@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NEIGHBOURHOOD_KM, WaterIndex, estimateWater, kmBetween, recentCutoff, waterByYear, waterColour, waterPoints, WATER_RAMP } from './waterMap';
+import { NEIGHBOURHOOD_KM, estimateWater, kmBetween, recentCutoff, waterByYear, waterColour, waterGrid, waterPoints, WATER_RAMP } from './waterMap';
 
 // Aminabad and Hazratganj, Lucknow (about 1.9 km apart)
 const aminabad = { latitude: 26.846, longitude: 80.927, waterLevel: 124 };
@@ -56,39 +56,35 @@ describe('waterColour and waterPoints', () => {
   });
 });
 
-describe('WaterIndex (many borewells)', () => {
+describe('waterGrid (the whole map)', () => {
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const points = Array.from({ length: 3000 }, () => ({ latitude: 26.7 + rnd() * 0.3, longitude: 80.8 + rnd() * 0.3, waterLevel: 30 + rnd() * 100 }));
-  const index = new WaterIndex(points);
+  const some = (n: number) => Array.from({ length: n }, () => ({ latitude: 26.7 + rnd() * 0.3, longitude: 80.8 + rnd() * 0.3, waterLevel: 30 + rnd() * 100 }));
+  const area = { north: 27.02, south: 26.68, west: 80.78, east: 81.12 };
 
-  it('uses exactly the borewells within the neighbourhood', () => {
-    for (let k = 0; k < 200; k++) {
-      const lat = 26.72 + rnd() * 0.26, lon = 80.82 + rnd() * 0.26;
-      const near = points.filter(p => kmBetween(lat, lon, p.latitude, p.longitude) <= NEIGHBOURHOOD_KM);
-      const got = index.estimate(lat, lon), want = estimateWater(lat, lon, near);
-      if (want == null) { expect(got).toBeNull(); continue; }
-      // Same borewells, added up in a different order: equal apart from rounding.
-      expect(got!.value).toBeCloseTo(want.value, 9);
-      expect(got!.nearestKm).toBeCloseTo(want.nearestKm, 9);
-      expect(got!.strength).toBeCloseTo(want.strength, 9);
+  it('gives the same answer as estimating each square from the borewells near it', () => {
+    const points = some(150), cols = 90, rows = 80;
+    // One borewell exactly in the middle of a square: its own level is shown there.
+    points.push({ latitude: area.north - (40.5 / rows) * 0.34, longitude: area.west + (30.5 / cols) * 0.34, waterLevel: 77 });
+    const grid = waterGrid(points, area, cols, rows);
+    let empty = 0, faded = 0;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const lat = area.north - ((y + 0.5) / rows) * 0.34, lon = area.west + ((x + 0.5) / cols) * 0.34;
+      const want = estimateWater(lat, lon, points.filter(p => kmBetween(lat, lon, p.latitude, p.longitude) <= NEIGHBOURHOOD_KM));
+      const i = y * cols + x;
+      expect(grid.strength[i]).toBeCloseTo(want?.strength ?? 0, 6);
+      if (!want) empty++; else expect(grid.value[i]).toBeCloseTo(want.value, 6);
+      if (want && want.strength > 0 && want.strength < 1) faded++;
     }
+    expect(grid.value[40 * cols + 30]).toBe(77);
+    expect(empty).toBeGreaterThan(100);
+    expect(faded).toBeGreaterThan(100);
   });
 
-  it('matches looking at every borewell when all are close together', () => {
-    const few = [aminabad, hazratganj, { latitude: 26.86, longitude: 80.94, waterLevel: 90 }];
-    const small = new WaterIndex(few, 5);
-    expect(small.estimate(26.85, 80.935)).toEqual(estimateWater(26.85, 80.935, few));
-  });
-
-  it('says nothing far from every borewell', () => {
-    expect(index.estimate(27.5, 81.5)).toBeNull();
-  });
-
-  it('is quick: a whole map grid with 3,000 borewells in well under two seconds', () => {
-    const t0 = performance.now();
-    for (let y = 0; y < 180; y++) for (let x = 0; x < 180; x++) index.estimate(26.7 + (y / 180) * 0.3, 80.8 + (x / 180) * 0.3);
-    expect(performance.now() - t0).toBeLessThan(1500);
+  it('is quick: a full-size map with 3,000 borewells in under a second', () => {
+    const points = some(3000), t0 = performance.now();
+    waterGrid(points, area, 420, 420);
+    expect(performance.now() - t0).toBeLessThan(1000);
   });
 });
 
