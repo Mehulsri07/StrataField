@@ -331,7 +331,8 @@ export async function buildReport(records: BorewellRecord[], onProgress?: (n: nu
     w.y = Math.min(w.y, top - drawH) - 16;
 
     const num = (v: number) => String(Math.round(v * 10) / 10);
-    const pipeRows = r.pipes.map((p) => [num(p.startDepth), num(p.endDepth), num(p.endDepth - p.startDepth), p.pipeType === "slotted" ? "Screen pipe (water enters)" : "Plain pipe", String(p.diameter ?? b.pipeDia ?? "—")]);
+    // How many pipes, not feet: a pipe cut to 5 ft counts as 0.5, so the column adds up to the whole tubewell.
+    const pipeRows = r.pipes.map((p) => [num(p.startDepth), num(p.endDepth), num((p.endDepth - p.startDepth) / PIPE_LENGTH_FT), p.pipeType === "slotted" ? "Screen pipe (water enters)" : "Plain pipe", String(p.diameter ?? b.pipeDia ?? "—")]);
     // With no notes to show and room on the page, the layers and the pipes sit side by side, which
     // usually keeps the whole report on one sheet. Otherwise one follows the other at full width.
     const plain = r.strata.every((l) => !l.remarks && !l.waterBearing);
@@ -344,7 +345,7 @@ export async function buildReport(records: BorewellRecord[], onProgress?: (n: nu
       const afterLayers = w.y;
       w.y = start;
       w.table("Pipes", [
-        { label: "From (ft)", width: 42, right: true }, { label: "To (ft)", width: 38, right: true }, { label: "Length (ft)", width: 52, right: true }, { label: "Type", width: half - 180 }, { label: "Size (inch)", width: 48, right: true },
+        { label: "From (ft)", width: 42, right: true }, { label: "To (ft)", width: 38, right: true }, { label: "Quantity", width: 52, right: true }, { label: "Type", width: half - 180 }, { label: "Size (inch)", width: 48, right: true },
       ], pipeRows.map((row) => row.map((cell) => cell.replace(" (water enters)", ""))), M + half + 20);
       w.y = Math.min(w.y, afterLayers);
     } else {
@@ -354,7 +355,7 @@ export async function buildReport(records: BorewellRecord[], onProgress?: (n: nu
       ], r.strata.map((l) => [num(l.startDepth), num(l.endDepth), num(l.endDepth - l.startDepth), l.material, l.waterBearing ? "Yes" : "", l.remarks]));
       w.table("Pipes", [
         { label: "From (ft)", width: 60, right: true }, { label: "To (ft)", width: 60, right: true },
-        { label: "Length (ft)", width: 80, right: true }, { label: "Type", width: 200 }, { label: "Size (inch)", width: 80, right: true },
+        { label: "Quantity", width: 80, right: true }, { label: "Type", width: 200 }, { label: "Size (inch)", width: 80, right: true },
       ], pipeRows);
     }
 
