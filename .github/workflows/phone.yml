@@ -1,0 +1,68 @@
+name: Phone app
+
+# Builds the Android app (an APK for 64-bit and older 32-bit phones). CI calls this to check that it
+# builds; the Release workflow calls it with `signed`, which needs the two ANDROID_ secrets (README,
+# "Phone updates").
+on:
+  workflow_call:
+    inputs:
+      signed:
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    name: Build the phone app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The signing key
+        if: inputs.signed
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo '::error::The repository secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are needed to sign the phone app. See README, "Phone updates".'
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 -di > "$RUNNER_TEMP/stratafield.jks"
+          keytool -list -keystore "$RUNNER_TEMP/stratafield.jks" -storepass:env PASSWORD -alias stratafield
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+          shared-key: rust-phone
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - run: npm ci
+
+      - name: Build
+        env:
+          ANDROID_KEYSTORE: ${{ inputs.signed && format('{0}/stratafield.jks', runner.temp) || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ inputs.signed && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npm run tauri -w app -- android build --apk --target aarch64 armv7
+
+      - name: Check the signature
+        if: inputs.signed
+        run: |
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs \
+            app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: StrataField-phone
+          path: app/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+          if-no-files-found: error

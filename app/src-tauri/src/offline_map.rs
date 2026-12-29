@@ -8,7 +8,7 @@
 use crate::state::AppState;
 use serde::Serialize;
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, State};
 
 /// Built by `.github/workflows/map-data.yml` and attached to the `map-data-lucknow` release.
@@ -77,24 +77,43 @@ pub async fn offline_map_download(
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let partial = dir.join("lucknow.pmtiles.download");
 
+    download(&app, MAP_URL, &partial, "map", "offline-map-progress").await?;
+    if !looks_like_map(&partial) {
+        let _ = std::fs::remove_file(&partial);
+        return Err("The downloaded map was incomplete. Try again.".into());
+    }
+    std::fs::rename(&partial, &dest).map_err(|e| e.to_string())?;
+    offline_map_status(state)
+}
+
+pub(crate) fn client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder().user_agent(USER_AGENT).build()
+}
+
+/// Downloads `url` to `dest`, reporting progress as `event` events. `what` names it in messages.
+/// A file that did not arrive whole is removed.
+pub(crate) async fn download(
+    app: &AppHandle,
+    url: &str,
+    dest: &Path,
+    what: &str,
+    event: &str,
+) -> Result<(), String> {
     let offline = |e: reqwest::Error| {
         format!(
-            "The map could not be downloaded. Check the internet connection and try again. ({e})"
+            "The {what} could not be downloaded. Check the internet connection and try again. ({e})"
         )
     };
-    let client = reqwest::Client::builder()
-        .user_agent(USER_AGENT)
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut response = client.get(MAP_URL).send().await.map_err(offline)?;
+    let client = client().map_err(|e| e.to_string())?;
+    let mut response = client.get(url).send().await.map_err(offline)?;
     if !response.status().is_success() {
         return Err(format!(
-            "The map is not available to download right now (the server answered {}).",
+            "The {what} is not available to download right now (the server answered {}).",
             response.status()
         ));
     }
     let total = response.content_length();
-    let mut file = std::fs::File::create(&partial).map_err(|e| e.to_string())?;
+    let mut file = std::fs::File::create(dest).map_err(|e| e.to_string())?;
     let mut received: u64 = 0;
     let mut last_report: u64 = 0;
     while let Some(chunk) = response.chunk().await.map_err(offline)? {
@@ -102,19 +121,18 @@ pub async fn offline_map_download(
         received += chunk.len() as u64;
         if received - last_report >= 512 * 1024 {
             last_report = received;
-            let _ = app.emit("offline-map-progress", Progress { received, total });
+            let _ = app.emit(event, Progress { received, total });
         }
     }
     file.flush().map_err(|e| e.to_string())?;
     drop(file);
-    let _ = app.emit("offline-map-progress", Progress { received, total });
+    let _ = app.emit(event, Progress { received, total });
 
-    if total.is_some_and(|t| t != received) || !looks_like_map(&partial) {
-        let _ = std::fs::remove_file(&partial);
-        return Err("The downloaded map was incomplete. Try again.".into());
+    if total.is_some_and(|t| t != received) {
+        let _ = std::fs::remove_file(dest);
+        return Err(format!("The downloaded {what} was incomplete. Try again."));
     }
-    std::fs::rename(&partial, &dest).map_err(|e| e.to_string())?;
-    offline_map_status(state)
+    Ok(())
 }
 
 #[tauri::command]

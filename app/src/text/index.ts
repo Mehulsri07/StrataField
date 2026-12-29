@@ -150,10 +150,16 @@ export const text = {
 
   updates: {
     available: (v: string) => `StrataField ${v} is available`,
-    howItWorks: "Installing takes a minute: StrataField closes, updates and opens again. Your data is not touched.",
     downloading: "Downloading the update…",
     downloadingPct: (pct: number) => `Downloading the update… ${pct}%`,
-    install: "Install and restart",
+    computer: {
+      install: "Install and restart",
+      howItWorks: "Installing takes a minute: StrataField closes, updates and opens again. Your data is not touched.",
+    },
+    phone: {
+      install: "Update",
+      howItWorks: "The phone asks you to confirm. The first time, allow StrataField to install apps. Your borewells stay on the phone.",
+    },
     later: "Not now",
     upToDate: (v: string) => `You have the newest version (${v}).`,
     check: "Check for updates",

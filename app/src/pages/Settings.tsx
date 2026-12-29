@@ -24,7 +24,7 @@ import { DEFAULT_LETTERHEAD, LETTERHEAD_KEY, letterheadFrom, type Letterhead } f
 import logoUrl from "@/assets/letterhead-logo.jpg";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useTheme } from "@/lib/theme";
-import { checkForUpdate, type AvailableUpdate } from "@/lib/updates";
+import { UpdateCheck } from "@/components/app/UpdateNotice";
 import { text } from "@/text";
 import { cn } from "cn";
 
@@ -650,25 +650,6 @@ function About() {
       toast.error(text.support.copyFailed);
     }
   };
-  const [update, setUpdate] = useState<{ state: "idle" | "checking" | "none" | "failed" } | { state: "found"; found: AvailableUpdate; progress?: number | null }>({ state: "idle" });
-  const check = async () => {
-    setUpdate({ state: "checking" });
-    try {
-      const found = await checkForUpdate();
-      setUpdate(found ? { state: "found", found } : { state: "none" });
-    } catch {
-      setUpdate({ state: "failed" });
-    }
-  };
-  const install = async (found: AvailableUpdate) => {
-    setUpdate({ state: "found", found, progress: null });
-    try {
-      await found.install((p) => setUpdate({ state: "found", found, progress: p }));
-    } catch (e) {
-      setUpdate({ state: "found", found });
-      toast.error(`The update could not be installed. ${String(e)}`);
-    }
-  };
   return (
     <Section id="about" title="About">
       <div className="flex items-center gap-4">
@@ -683,24 +664,13 @@ function About() {
         <dt className="text-muted-foreground">Shared with</dt><dd>StrataVision, when it is installed, uses the same data. Anything added in one shows up in the other.</dd>
       </dl>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" onClick={check} disabled={isPreview || update.state === "checking" || (update.state === "found" && update.progress !== undefined)}>
-          {update.state === "checking" ? text.updates.checking : text.updates.check}
-        </Button>
-        {update.state === "found" && (
-          <Button onClick={() => install(update.found)} disabled={update.progress !== undefined}>
-            {update.progress === undefined ? `${text.updates.install} (${update.found.version})`
-              : update.progress === null ? text.updates.downloading : text.updates.downloadingPct(Math.round(update.progress * 100))}
-          </Button>
-        )}
+        <UpdateCheck />
         <Button variant="outline" onClick={() => api.openManual().catch((e) => toast.error(String(e)))} disabled={isPreview}><BookOpen />{text.guide.openManual}</Button>
         <Button variant="outline" onClick={() => api.openGuide().catch((e) => toast.error(String(e)))} disabled={isPreview}><BookOpen />{text.guide.open}</Button>
         <Button variant="outline" onClick={showSupport}><LifeBuoy />{text.support.button}</Button>
         <Button variant="outline" onClick={() => api.openLog().catch((e) => toast.info(String(e)))} disabled={isPreview}><FileText />{text.support.openLog}</Button>
         <Button variant="outline" onClick={() => api.backups.openFolder("data").catch((e) => toast.error(String(e)))} disabled={isPreview}><FolderOpen />Open data folder</Button>
       </div>
-      {update.state === "none" && info.data && <p className="text-base text-muted-foreground" role="status">{text.updates.upToDate(info.data.version)}</p>}
-      {update.state === "failed" && <p className="text-base text-destructive" role="status">{text.updates.offline}</p>}
-      {update.state === "found" && update.progress === undefined && <p className="text-base text-muted-foreground">{text.updates.howItWorks}</p>}
 
       <Dialog open={support != null} onOpenChange={(o) => !o && setSupport(null)}>
         <DialogContent className="sm:max-w-2xl">

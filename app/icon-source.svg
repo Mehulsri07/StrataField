@@ -3,7 +3,8 @@
     StrataField app icon: a block of ground cut open to show its layers, with a borewell core through
     it and a location pin above. The app's icons (app/src-tauri/icons) are made from this file:
       npx tauri icon icon-source.svg -o (a scratch folder)     [run inside app/]
-    then copy 32x32.png, 128x128.png, 128x128@2x.png and icon.ico. The small mark inside the app
+    then copy 32x32.png, 128x128.png, 128x128@2x.png and icon.ico. The phone's icons (gen/android) are
+    the same drawing without the rounded square, on its colour. The small mark inside the app
     (BrandMark in AppShell.tsx) and on the manual's cover is a simplified copy of the same drawing.
   -->
   <rect x="32" y="32" width="960" height="960" rx="212" fill="#F2F0E1"/>

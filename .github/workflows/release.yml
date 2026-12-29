@@ -1,7 +1,7 @@
 name: Release
 
 # Pushing a version tag (for example v1.0.1) builds the installer, runs the clean-machine test, and
-# attaches the installer and the update files to a draft GitHub release. Publishing the draft is left
+# attaches the installer, the phone app and the update files to a draft GitHub release. Publishing the draft is left
 # to the owner; installed copies are offered the update only once it is published.
 on:
   push:
@@ -11,8 +11,16 @@ permissions:
   contents: write
 
 jobs:
+  phone:
+    name: Phone app
+    uses: ./.github/workflows/phone.yml
+    with:
+      signed: true
+    secrets: inherit
+
   installer:
     name: Build and test the Windows installer
+    needs: [phone]
     runs-on: windows-latest
     defaults:
       run:
@@ -78,6 +86,16 @@ jobs:
           $notes | Set-Content release-notes-final.md -Encoding utf8NoBOM
           Get-Content release-notes-final.md
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: StrataField-phone
+          path: phone
+
+      - name: Name the phone app after its version
+        run: |
+          $version = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          Move-Item phone/app-universal-release.apk "phone/StrataField_$version.apk"
+
       # latest.json tells installed copies which version is newest and where its signed installer is.
       # They read it from the newest *published* release, so nothing updates until the draft is published.
       - name: Update information for installed copies
@@ -93,6 +111,11 @@ jobs:
                 signature = (Get-Content "$($installer.FullName).sig" -Raw).Trim()
                 url       = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$($installer.Name)"
               }
+              # Read by the phone app only (phone_update.rs). Android checks the signature inside the APK itself.
+              'android' = [ordered]@{
+                signature = ''
+                url       = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/StrataField_$version.apk"
+              }
             }
           }
           $info | ConvertTo-Json -Depth 5 | Set-Content latest.json -Encoding utf8NoBOM
@@ -103,4 +126,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $installer = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
-          gh release create '${{ github.ref_name }}' $installer.FullName "$($installer.FullName).sig" latest.json --draft --title 'StrataField ${{ github.ref_name }}' --notes-file release-notes-final.md
+          gh release create '${{ github.ref_name }}' $installer.FullName "$($installer.FullName).sig" "phone/$((Get-ChildItem phone/*.apk).Name)" latest.json --draft --title 'StrataField ${{ github.ref_name }}' --notes-file release-notes-final.md

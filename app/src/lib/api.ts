@@ -179,6 +179,10 @@ export const api = {
     saveCopy: (path: string) => invoke<string>("phone_copy_save", { path }),
     /** On the phone: replaces this phone's copy with the file at `path`. */
     loadCopy: (path: string) => invoke<void>("phone_copy_load", { path }),
+    /** On the phone: the version of a newer app, or null when this one is the newest. */
+    updateCheck: () => invoke<string | null>("phone_update_check"),
+    /** On the phone: downloads it ("phone-update-progress" events) and opens Android's installer. */
+    updateInstall: () => invoke<void>("phone_update_install"),
     /** Whether this device is paired with the other one. */
     pairing: () => invoke<boolean>("pairing_status"),
     /** On the computer: makes a new code and resolves to its QR picture (SVG). The phone paired before stops working. */

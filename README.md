@@ -304,7 +304,7 @@ rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-andro
 | `npm run android:build -w app` | Builds the APK into `app/src-tauri/gen/android/app/build/outputs/apk/`. Add `-- --debug --target x86_64` for an emulator build. |
 
 On the phone, the updater and restart plugins are left out (`#[cfg(desktop)]`, and the desktop-only
-`capabilities/default.json`); the phone's permissions are in `capabilities/mobile.json`.
+`capabilities/default.json`; see [Phone updates](#phone-updates) for its own way); the phone's permissions are in `capabilities/mobile.json`.
 
 ---
 
@@ -331,11 +331,11 @@ On the phone, the updater and restart plugins are left out (`#[cfg(desktop)]`, a
   installer and run a **clean-machine test** (`.github/scripts/installer-test.ps1`), which installs
   the app on a fresh Windows runner, starts it twice, installs over the top and uninstalls, checking
   that data survives; and an **automatic-update test**, which updates an installed older build to a
-  newer one. Documentation-only changes skip CI.
+  newer one. Changes to the native code also build the phone app. Documentation-only changes skip CI.
 - **Releases** (`.github/workflows/release.yml`): pushing a tag such as `v1.0.7` checks that it
   matches the version in `app/src-tauri/tauri.conf.json`, then builds, signs and tests the
-  installer. It attaches the installer, its update signature (`.sig`) and `latest.json` to a
-  **draft** GitHub release, which is published by hand.
+  installer and the phone app. It attaches the installer, its update signature (`.sig`), the phone
+  app (`StrataField_x.y.z.apk`) and `latest.json` to a **draft** GitHub release, which is published by hand.
 
 **To release a version:** set the same version in `app/package.json`, `app/src-tauri/Cargo.toml` and
 `app/src-tauri/tauri.conf.json`; turn the "Unreleased" section at the top of
@@ -362,6 +362,29 @@ its password are kept outside the repository:
 
 Only the Release workflow signs builds (`--config src-tauri/tauri.release.conf.json`). Everyday and
 CI builds do not need the key.
+
+### Phone updates
+
+The phone app looks at the same `latest.json` once a day, and from **More → Check for updates**.
+**Update** downloads the new APK and opens Android's installer, which asks the user to confirm
+(`app/src-tauri/src/phone_update.rs` and `ApkInstaller.kt`). The borewells on the phone are kept.
+
+Android only installs an update that is signed with the **same key** as the installed app. The
+Release workflow signs with a key that is separate from the computer's, and stops if it is missing.
+To set it up, once (each command that needs the password asks for it):
+
+```powershell
+& "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -keystore "$env:USERPROFILE\.tauri\stratafield-phone.jks" -storetype PKCS12 -alias stratafield -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=StrataField"
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.tauri\stratafield-phone.jks")) | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD
+```
+
+**Keep a safe copy** of `stratafield-phone.jks` and its password. If they are lost, every phone has
+to uninstall the app and install a new one, which removes borewells that were not sent to the
+computer. The same is true, once, for a phone that has an app built before this key existed.
+
+To try an update without a release, build with `STRATA_PHONE_UPDATE_URL` set to the address of your
+own `latest.json`, and with `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASSWORD` set to a test key.
 
 ---
 
