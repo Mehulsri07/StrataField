@@ -63,7 +63,7 @@ jobs:
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           # Only a release needs the slowest optimising.
           if [ "$SIGNED" != true ]; then export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16; fi
-          npm run tauri -w app -- android build --apk --target aarch64 armv7
+          npm run tauri -w app -- android build --apk --target aarch64
 
       - name: Check the signature
         if: inputs.signed
