@@ -10,17 +10,19 @@ import { useDataVersion, useLoad } from "@/lib/data";
 import { unsavedChange } from "@/lib/field";
 import { formatWhen } from "@/lib/format";
 import { text } from "@/text";
+import { cn } from "cn";
 
-/** The phone's last tab: what the computer keeps under Settings, cut down to what the phone needs. */
+/** The phone's last tab: syncing with the computer, and what the phone needs of the computer's Settings. */
 export function More() {
   return (
     <Page>
-      <PageHeader title={text.nav.more} />
       <Sync />
-      <ShareRecorded />
-      <LoadCopy />
+      <Panel title="Without Wi-Fi" bodyClassName="grid gap-6">
+        <ShareRecorded />
+        <LoadCopy />
+      </Panel>
       <OfflineMap />
-      <p className="text-sm text-muted-foreground">{text.status.version(__APP_VERSION__)}</p>
+      <p className="text-base text-muted-foreground">{text.status.version(__APP_VERSION__)}</p>
     </Page>
   );
 }
@@ -75,17 +77,16 @@ function Sync() {
   };
 
   return (
-    <Panel title={text.phone.syncTitle} bodyClassName="grid gap-3">
-      <p className="text-sm text-muted-foreground">{paired.data ? text.phone.syncIntro : text.phone.notPaired}</p>
-      <div className="flex flex-wrap gap-2">
-        {paired.data && <Button className="min-h-12" onClick={sync} disabled={busy}>{busy ? text.phone.syncing : text.phone.sync}</Button>}
-        <Button variant={paired.data ? "ghost" : "default"} className="min-h-12" onClick={pair} disabled={busy || isPreview}>{paired.data ? text.phone.pairAnother : text.phone.pairWith}</Button>
+    <PageHeader title={text.phone.syncTitle} sub={paired.data ? text.phone.syncIntro : text.phone.notPaired}>
+      <div className="mt-5 grid gap-3">
+        {paired.data && <Button size="lg" className="h-16 text-xl" onClick={sync} disabled={busy}>{busy ? text.phone.syncing : text.phone.syncNow}</Button>}
+        {result && <p role="status" className={cn("text-[17px] font-semibold", result.ok ? "text-ok" : "text-destructive")}>{result.message}</p>}
+        {result?.problems?.map((p) => <p key={p} className="text-base text-destructive">{p}</p>)}
+        {last && <p className="text-base text-muted-foreground">{text.phone.lastSynced(formatWhen(last))}</p>}
+        <Button size="lg" variant={paired.data ? "outline" : "default"} onClick={pair} disabled={busy || isPreview}>{paired.data ? text.phone.pairAnother : text.phone.pairWith}</Button>
       </div>
-      {result && <p role="status" className={result.ok ? "text-sm text-ok" : "text-sm text-destructive"}>{result.message}</p>}
-      {result?.problems?.map((p) => <p key={p} className="text-sm text-destructive">{p}</p>)}
-      {last && <p className="text-xs text-muted-foreground">{text.phone.lastSynced(formatWhen(last))}</p>}
       {scanning && <ScanOverlay />}
-    </Panel>
+    </PageHeader>
   );
 }
 
@@ -139,10 +140,10 @@ function ShareRecorded() {
     }
   };
   return (
-    <Panel title={text.phone.shareTitle} bodyClassName="grid gap-3">
-      <p className="text-sm text-muted-foreground">{ids.length ? text.phone.shareIntro : text.phone.shareNone}</p>
-      {ids.length > 0 && <div><Button className="min-h-12" onClick={share} disabled={busy}>{busy ? text.phone.saving : text.phone.share(ids.length)}</Button></div>}
-    </Panel>
+    <div className="grid gap-3">
+      <p className="text-[17px] text-muted-foreground">{ids.length ? text.phone.shareIntro : text.phone.shareNone}</p>
+      {ids.length > 0 && <Button size="lg" variant="outline" className="border-2 border-edge" onClick={share} disabled={busy}>{busy ? text.phone.saving : text.phone.share(ids.length)}</Button>}
+    </div>
   );
 }
 
@@ -165,9 +166,9 @@ function LoadCopy() {
     }
   };
   return (
-    <Panel title={text.phone.copyTitle} bodyClassName="grid gap-3">
-      <p className="text-sm text-muted-foreground">{text.phone.loadIntro}</p>
-      <div><Button variant="outline" className="min-h-12" onClick={load} disabled={busy || isPreview}>{busy ? text.phone.loading : text.phone.loadCopy}</Button></div>
-    </Panel>
+    <div className="grid gap-3">
+      <p className="text-[17px] text-muted-foreground">{text.phone.loadIntro}</p>
+      <Button size="lg" variant="outline" className="border-2 border-edge" onClick={load} disabled={busy || isPreview}>{busy ? text.phone.loading : text.phone.loadCopy}</Button>
+    </div>
   );
 }

@@ -57,9 +57,10 @@ export function AppShell() {
 
   if (isPhone) {
     return (
-      <div className="grid h-full grid-rows-[minmax(0,1fr)_auto]">
+      <div className="grid h-full grid-rows-[env(safe-area-inset-top)_minmax(0,1fr)_auto]">
         <PatternDefs />
-        <main ref={main} className="min-h-0 min-w-0 overflow-auto pt-[env(safe-area-inset-top)]">
+        <div className="bg-(--deep)" />
+        <main ref={main} className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto">
           {startup?.error ? (
             <CannotOpen message={startup.error} folder={startup.dataFolder} />
           ) : (
@@ -186,19 +187,19 @@ function Sidebar({ summary }: { summary: Summary | null }) {
 /** The phone's navigation: four large buttons along the bottom edge. */
 function BottomBar() {
   return (
-    <nav aria-label="Main" className="grid grid-cols-4 border-t border-border bg-secondary pb-[max(env(safe-area-inset-bottom),16px)]">
+    <nav aria-label="Main" className="deep grid grid-cols-4 bg-sidebar px-1.5 pt-1.5 pb-[max(env(safe-area-inset-bottom),14px)]">
       {PHONE_NAV.map((n) => (
         <NavLink
           key={n.to}
           to={n.to}
           className={({ isActive }) =>
             cn(
-              "flex min-h-12 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] text-muted-foreground",
-              isActive && "font-medium text-primary",
+              "flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-sm font-semibold text-muted-foreground",
+              isActive && "bg-accent text-foreground",
             )
           }
         >
-          <n.icon className="size-5" aria-hidden="true" />
+          <n.icon className="size-5.5" aria-hidden="true" />
           <span>{n.label}</span>
         </NavLink>
       ))}

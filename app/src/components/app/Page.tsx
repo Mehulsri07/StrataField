@@ -14,19 +14,19 @@ export function Page({ children, className, full }: {
   /** The screen fills the window: the header, then a `MAP_ROW` down to the bottom. */
   full?: boolean;
 }) {
-  return <div data-full={full || undefined} className={cn("grid max-w-[1320px] gap-7 px-8 pt-7 pb-12", full && "flex h-full max-w-none flex-col gap-0 pb-0", isPhone && "grid-cols-[minmax(0,1fr)] gap-5 px-4 pt-4 pb-6", className)}>{children}</div>;
+  return <div data-full={full || undefined} className={cn("grid max-w-[1320px] gap-7 px-8 pt-7 pb-12", full && "flex h-full max-w-none flex-col gap-0 pb-0", isPhone && "grid-cols-[minmax(0,1fr)] gap-8 px-4 pt-4 pb-8", className)}>{children}</div>;
 }
 
-/** The dark band every screen on the computer starts with; `children` go under the title, still in the band. */
+/** The dark band every screen starts with; `children` go under the title, still in the band. */
 export function PageHeader({ back, title, sub, actions, children }: { back?: ReactNode; title: ReactNode; sub?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <header className={cn(!isPhone && "deep deep-band -mt-7 mb-3 pt-9 pb-8", back && "pt-5")}>
+    <header className={cn("deep deep-band", isPhone ? "-mt-4 pt-6 pb-5" : "-mt-7 mb-3 pt-9 pb-8", back && (isPhone ? "pt-2" : "pt-5"))}>
       {back}
       <div className="flex flex-wrap items-start gap-x-8 gap-y-5">
         <div className={cn("min-w-0 flex-1", isPhone ? "basis-72" : "basis-[420px]")}>
           {/* A long title, such as a borewell's ID or an office's full name, is set smaller. */}
-          <h1 className={cn("wrap-break-word", isPhone ? "text-[28px] leading-tight" : typeof title === "string" && title.length <= 32 ? "text-[clamp(44px,5.4vw,76px)] leading-[0.98]" : "text-[clamp(34px,3.4vw,48px)] leading-[1.05]")}>{title}</h1>
-          {sub && <p className={cn("text-muted-foreground", isPhone ? "mt-1 text-sm" : "mt-3 max-w-[70ch] text-lg leading-snug")}>{sub}</p>}
+          <h1 className={cn("wrap-break-word", isPhone ? (typeof title === "string" && title.length <= 24 ? "text-[44px] leading-none" : "text-[34px] leading-[1.05]") : typeof title === "string" && title.length <= 32 ? "text-[clamp(44px,5.4vw,76px)] leading-[0.98]" : "text-[clamp(34px,3.4vw,48px)] leading-[1.05]")}>{title}</h1>
+          {sub && <p className={cn("text-muted-foreground", isPhone ? "mt-2.5 text-[17px] leading-snug" : "mt-3 max-w-[70ch] text-lg leading-snug")}>{sub}</p>}
         </div>
         {actions && (
           <div className={cn("flex flex-wrap items-center gap-2.5", isPhone ? "ml-auto has-[.num]:ml-0 has-[.num]:w-full" : "pt-2 [&_[data-slot=select-trigger]]:h-11.5!")}>{actions}</div>
@@ -42,10 +42,10 @@ export const MAP_ROW = "-mx-8 -mt-3 grid min-h-[460px] flex-1 grid-cols-[minmax(
 
 /** Tabs along the bottom edge of the dark band, the open one standing on the page below it. Use inside `Tabs`. */
 export function BandTabs({ children, className }: { children: ReactNode; className?: string }) {
-  return <TabsList variant="line" className={cn("h-auto! flex-wrap justify-start gap-0 p-0", !isPhone && "-mb-8", isPhone && "max-w-full flex-nowrap overflow-x-auto overflow-y-hidden [scrollbar-width:none]", className)}>{children}</TabsList>;
+  return <TabsList variant="line" className={cn("h-auto! flex-wrap justify-start gap-0 p-0", isPhone ? "-mb-5" : "-mb-8", className)}>{children}</TabsList>;
 }
 export function BandTab(props: ComponentProps<typeof TabsTrigger>) {
-  return <TabsTrigger {...props} className={isPhone ? undefined : "h-13.5 flex-none rounded-t-lg rounded-b-none border-0 px-4.5 text-[17px] font-bold text-muted-foreground after:hidden data-active:bg-(--page)! data-active:text-(--page-foreground)! dark:text-muted-foreground"} />;
+  return <TabsTrigger {...props} className={"h-13.5 flex-none rounded-t-lg rounded-b-none border-0 px-4.5 text-[17px] font-bold text-muted-foreground after:hidden data-active:bg-(--page)! data-active:text-(--page-foreground)! dark:text-muted-foreground"} />;
 }
 
 /** The controls in a dark band: a white search box, lists to choose from, and buttons that stay pressed. */

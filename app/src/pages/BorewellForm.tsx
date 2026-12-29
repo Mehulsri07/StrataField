@@ -437,16 +437,27 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
 
   const drawing = <WellPreview borewell={preview} strata={layers} pipes={pipes} low={borewellIssues.some((i) => i.field === "waterLevel" && i.red)} className="xl:sticky xl:top-4" />;
 
-  const stepTabs = (
-    <ol aria-label="Steps" className={cn("flex flex-wrap", isPhone ? "gap-x-6 border-b border-border" : "mt-7 -mb-8 -ml-1")}>
+  const stepTabs = isPhone ? (
+    <div className="mt-4">
+      <p className="text-[17px] font-semibold">{index + 1} of {steps.length}: {steps[index].label}</p>
+      <ol aria-label="Steps" className="-mb-3 flex gap-1.5">
+        {steps.map((s, i) => (
+          <li key={s.id} className="flex-1">
+            <button type="button" aria-label={s.label} aria-current={s.id === step ? "step" : undefined} onClick={() => go(s.id)} className="grid h-11 w-full items-center">
+              <span className={cn("h-1.5 rounded-full", i <= index ? "bg-foreground" : "bg-input")} />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  ) : (
+    <ol aria-label="Steps" className="mt-7 -mb-8 -ml-1 flex flex-wrap">
       {steps.map((s, i) => {
         const current = s.id === step;
         return (
           <li key={s.id}>
             <button type="button" aria-current={current ? "step" : undefined} onClick={() => go(s.id)}
-              className={isPhone
-                ? cn("-mb-px flex items-center gap-1.5 border-b-2 pt-1 pb-2.5 text-[13px]", current ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground")
-                : cn("h-13.5 rounded-t-lg px-2.5 text-[15px] font-bold whitespace-nowrap xl:px-4 xl:text-[17px]", current ? "bg-(--page) text-(--page-foreground)" : cn("hover:bg-accent", i < index ? "text-foreground" : "text-muted-foreground"))}
+              className={cn("h-13.5 rounded-t-lg px-2.5 text-[15px] font-bold whitespace-nowrap xl:px-4 xl:text-[17px]", current ? "bg-(--page) text-(--page-foreground)" : cn("hover:bg-accent", i < index ? "text-foreground" : "text-muted-foreground"))}
             >
               <span className="num">{i + 1}</span>&nbsp; {s.label}
             </button>
@@ -472,7 +483,7 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
       <PageHeader
         back={editing && <Link to={`/borewell/${id}`} className="mb-2.5 flex min-h-8 w-fit items-center gap-1 text-base font-medium hover:underline"><ChevronLeft className="size-4.5" aria-hidden="true" />{original?.ownerName || original?.borewellId}</Link>}
         title={mode === "field" ? text.phone.editTitle : editing ? "Edit details" : text.pages.newBorewell.title}
-        sub={mode === "field" ? text.phone.editSub : isPhone ? text.phone.newSub : editing ? "Change the borewell's details. Layers and pipes have their own screen." : text.pages.newBorewell.sub}
+        sub={mode === "field" ? text.phone.editSub : isPhone ? (index === 0 ? text.phone.newSub : undefined) : editing ? "Change the borewell's details. Layers and pipes have their own screen." : text.pages.newBorewell.sub}
         actions={mode === "field"
           ? <>
             {restored && <Button variant="ghost" onClick={discardChanges}><X />Discard changes</Button>}
@@ -483,12 +494,11 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
             {restored && <Button variant="outline" onClick={discardChanges}><X />Discard changes</Button>}
             <Button variant="outline" onClick={() => safeSet(editDraftKey(id), null)} render={<Link to={`/borewell/${id}`} />}>{text.actions.cancel}</Button>
           </>
-          : restored && <Button variant="outline" onClick={startOver}><X />Start over</Button>}
+          : restored && (!isPhone || index === 0) && <Button variant="outline" onClick={startOver}><X />Start over</Button>}
       >
-        {!isPhone && stepTabs}
+        {stepTabs}
       </PageHeader>
-      {isPhone && stepTabs}
-      {restored && (
+      {restored && (!isPhone || index === 0) && (
         <p className="text-base text-muted-foreground">{mode !== "new" ? "Picking up the changes you made earlier. They have not been saved yet." : "Picking up where you left off. Nothing has been saved yet."}</p>
       )}
 
@@ -594,14 +604,17 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
         <CheckStep form={f} input={input} accuracyM={accuracyM} layers={layers} pipes={pipes} draft={draft} editing={editing} issues={allIssues} onEdit={go} />
       )}
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-border pt-6">
+      {isPhone && step === "layers" && drawing}
+
+      {/* On the phone it stays at the bottom of the screen, over the page. */}
+      <div className={cn("flex items-center gap-3 border-t border-border", isPhone ? "sticky bottom-0 z-20 -mx-4 -mb-8 bg-background px-4 py-3" : "flex-wrap pt-6")}>
         {index > 0 && <Button size="lg" variant="outline" className="border-2 border-edge" onClick={() => go(steps[index - 1].id)}>{text.actions.back}</Button>}
-        <div className="ml-auto flex flex-wrap gap-3">
+        <div className={cn("ml-auto flex gap-3", isPhone ? "flex-1 *:flex-1" : "flex-wrap")}>
           {editing && step !== "check" && (
             <Button size="lg" variant="outline" className="border-2 border-edge" disabled={saving || hasProblems(borewellIssues)} onClick={save}>Save changes</Button>
           )}
           {step !== "check" ? (
-            <Button size="lg" onClick={() => go(steps[index + 1].id)}>Next: {steps[index + 1].label}</Button>
+            <Button size="lg" onClick={() => go(steps[index + 1].id)}>{isPhone ? "Next" : `Next: ${steps[index + 1].label}`}</Button>
           ) : (
             <Button size="lg" disabled={saving || preparing > 0 || hasProblems(allIssues)} onClick={save}>
               <Check />{preparing > 0 ? text.phone.preparing(preparing) : saving ? "Saving…" : editing ? "Save changes" : "Save borewell"}
@@ -610,7 +623,7 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
         </div>
       </div>
       </div>
-      {(!isPhone || step === "layers") && drawing}
+      {!isPhone && drawing}
       </div>
       {dialog}
     </Page>
@@ -686,11 +699,11 @@ function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others, accur
         <Field id="f-city" label="City"><Input id="f-city" value={f.city} onChange={(e) => set({ city: e.target.value })} /></Field>
       </Panel>
 
-      <Panel title="Where is it on the map?" bodyClassName="grid gap-5">
-        {isPhone && <p className="text-muted-foreground">{text.phone.positionIntro}</p>}
+      <Panel title="Where is it on the map?" className={isPhone ? "order-first" : undefined} bodyClassName="grid gap-5">
+        {isPhone && <p className="text-[17px] text-muted-foreground">{text.phone.positionIntro}</p>}
         <div className="grid gap-3 md:grid-cols-2">
           {isPhone
-            ? <WayButton icon={<LocateFixed />} title={accuracyM != null ? text.phone.positionAgain : text.phone.position} body={text.phone.positionHint} onClick={fromGps} busy={busy === "position"} />
+            ? <WayButton primary icon={<LocateFixed />} title={accuracyM != null ? text.phone.positionAgain : text.phone.position} body={text.phone.positionHint} onClick={fromGps} busy={busy === "position"} />
             : <WayButton icon={<ImagePlus />} title="Use a photo's GPS" body="Most accurate" onClick={fromPhoto} busy={busy === "photo"} disabled={isPreview} />}
           <WayButton icon={<Search />} title="Search for the address" body="Approximate, needs internet" onClick={() => setPicking([f.address, f.area, f.city].filter(Boolean).join(", "))} disabled={!(f.area || f.address)} />
           {isPhone && <WayButton icon={<MapPin />} title="Pick on the map" body="Search for a place, then click the spot" onClick={() => setPicking("")} />}
@@ -744,13 +757,13 @@ function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others, accur
 /** A GPS fix further off than this many metres is worth another try. */
 const WEAK_FIX_M = 30;
 
-function WayButton({ icon, title, body, onClick, busy, disabled }: { icon: React.ReactNode; title: string; body: string; onClick?: () => void; busy?: boolean; disabled?: boolean }) {
+function WayButton({ icon, title, body, onClick, busy, disabled, primary }: { primary?: boolean; icon: React.ReactNode; title: string; body: string; onClick?: () => void; busy?: boolean; disabled?: boolean }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled || busy}
-      className="grid min-h-19 grid-cols-[auto_1fr] content-center items-center gap-x-3.5 rounded-lg border-2 border-edge px-4 py-3 text-left hover:border-foreground disabled:opacity-50 disabled:hover:border-edge [&_svg]:size-6">
+      className={cn("grid min-h-19 grid-cols-[auto_1fr] content-center items-center gap-x-3.5 rounded-lg border-2 px-4 py-3 text-left disabled:opacity-50 [&_svg]:size-6", primary ? "border-primary bg-primary text-primary-foreground" : "border-edge hover:border-foreground disabled:hover:border-edge")}>
       <span className="row-span-2">{icon}</span>
       <b className="text-[17px] leading-snug">{busy ? "Working…" : title}</b>
-      <span className="text-[15px] text-muted-foreground">{body}</span>
+      <span className={cn("text-[15px]", !primary && "text-muted-foreground")}>{body}</span>
     </button>
   );
 }
@@ -842,14 +855,14 @@ function PhonePhotos({ photos, onChange, onPreparing }: {
   return (
     <Panel title={text.phone.photos} bodyClassName="grid gap-4">
       {onChange && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-2.5">
           <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={add} aria-label={text.phone.takePhoto} />
           <input ref={gallery} type="file" accept="image/*" multiple className="hidden" onChange={add} aria-label={text.phone.choosePhotos} />
-          <Button className="min-h-12" disabled={busy} onClick={() => camera.current?.click()}><Camera />{text.phone.takePhoto}</Button>
-          <Button variant="outline" className="min-h-12" disabled={busy} onClick={() => gallery.current?.click()}><ImagePlus />{text.phone.choosePhotos}</Button>
+          <Button size="lg" disabled={busy} onClick={() => camera.current?.click()}><Camera />{text.phone.takePhoto}</Button>
+          <Button size="lg" variant="outline" className="border-2 border-edge" disabled={busy} onClick={() => gallery.current?.click()}><ImagePlus />{text.phone.choosePhotos}</Button>
         </div>
       )}
-      {photos.length === 0 ? <p className="py-4 text-center text-sm text-muted-foreground">{onChange ? text.phone.photosEmpty : "None"}</p> : (
+      {photos.length === 0 ? <p className="py-4 text-center text-[17px] text-muted-foreground">{onChange ? text.phone.photosEmpty : "None"}</p> : (
         <ul className="grid grid-cols-2 gap-2">
           {photos.map((p, i) => (
             <li key={`${i}-${p.name}`} className="relative">
