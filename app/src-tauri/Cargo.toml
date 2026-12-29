@@ -34,7 +34,7 @@ tauri-plugin-fs = "2"
 chacha20poly1305 = { version = "0.11", features = ["getrandom"] }
 base64 = "0.23"
 
-# Desktop only: self-update and restart. The Android app is installed and updated from an APK.
+# Desktop only: self-update and restart. The Android app updates itself in src/phone_update.rs.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"

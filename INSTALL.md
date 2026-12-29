@@ -1,6 +1,6 @@
 # Installing StrataField
 
-For people who will use StrataField on their computer.
+For people who will use StrataField on their computer or phone.
 
 ## What you need
 
@@ -39,6 +39,23 @@ StrataField checks for a newer version once a day. When there is one, choose **I
 restart**; you can also use **Settings & backup → About → Check for updates**. Your data stays as it
 is, and a backup is made before anything is upgraded. (Copies from version 1.0.0 need the newer
 installer run once by hand; after that, updates are automatic.)
+
+## On the phone
+
+1. On the phone, open the project's GitHub Releases page and download **StrataField_x.y.z.apk**
+   (Android 8 or later).
+2. Open the downloaded file. If the phone says it may not install apps from there, choose
+   **Settings**, allow it, and go back.
+3. Choose **Install**. If Google Play Protect wants to scan the app first, choose **Scan app**, then
+   install it. It asks this for apps that are not from the Play Store, sometimes for an update too.
+
+After that the phone app updates itself: when it says a newer version is available, choose
+**Update**, then **Update** again when Android asks. You can also look under **More → Check for
+updates**. The borewells on the phone stay.
+
+If the phone has a StrataField from before 1.0.17, Android may refuse the new one. Then **sync with
+the computer first**, uninstall the old app, install the new one and pair it again. Uninstalling
+removes borewells that were not sent to the computer.
 
 ## Using it without internet
 

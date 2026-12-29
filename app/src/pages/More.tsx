@@ -4,6 +4,7 @@ import { toFieldFile } from "@strata/core";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Page, PageHeader, Panel } from "@/components/app/Page";
+import { UpdateCheck } from "@/components/app/UpdateNotice";
 import { OfflineMap } from "@/pages/Settings";
 import { api, files, isPreview } from "@/lib/api";
 import { useDataVersion, useLoad } from "@/lib/data";
@@ -22,7 +23,10 @@ export function More() {
         <LoadCopy />
       </Panel>
       <OfflineMap />
-      <p className="text-base text-muted-foreground">{text.status.version(__APP_VERSION__)}</p>
+      <Panel title="About" bodyClassName="flex flex-wrap items-center gap-3">
+        <p className="basis-full text-[17px]">{text.app.name}, {text.status.version(__APP_VERSION__).toLowerCase()}</p>
+        <UpdateCheck />
+      </Panel>
     </Page>
   );
 }

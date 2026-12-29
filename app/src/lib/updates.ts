@@ -2,31 +2,43 @@
  * Updates: StrataField checks GitHub Releases for a newer version. An update is only installed when
  * it is signed with the project's key (the public half is in tauri.conf.json), so nobody else can
  * push one. Installing closes the app, runs the new installer (with a progress window) and reopens.
+ * On the phone, Android's own installer does this and checks the signature (src-tauri/src/phone_update.rs).
  */
-import { isPreview } from "./api";
+import { api, isPreview } from "./api";
 import { isPhone } from "./platform";
 
 export interface AvailableUpdate {
   version: string;
-  notes: string;
-  /** Downloads and installs, reporting progress (0-1, or null when the size is unknown), then restarts. */
+  /** Downloads and installs, reporting progress (0-1, or null when the size is unknown), then restarts. On the phone, ends when Android asks to install. */
   install: (onProgress?: (fraction: number | null) => void) => Promise<void>;
 }
 
 const LAST_CHECK = "strata-update-last-check";
 const DAY = 24 * 60 * 60 * 1000;
 
+const checkedNow = () => { try { localStorage.setItem(LAST_CHECK, String(Date.now())); } catch { /* storage unavailable */ } };
+
+async function installOnPhone(onProgress?: (fraction: number | null) => void) {
+  const { listen } = await import("@tauri-apps/api/event");
+  const stop = await listen<{ received: number; total: number | null }>("phone-update-progress",
+    ({ payload: p }) => onProgress?.(p.total ? p.received / p.total : null));
+  try { await api.phone.updateInstall(); } finally { stop(); }
+}
+
 /** Asks GitHub whether a newer version exists. Resolves null when up to date. */
 export async function checkForUpdate(): Promise<AvailableUpdate | null> {
-  // The phone app is updated by installing a new APK; the updater runs on the computer only.
-  if (isPreview || isPhone) return null;
+  if (isPreview) return null;
+  if (isPhone) {
+    const version = await api.phone.updateCheck();
+    checkedNow();
+    return version == null ? null : { version, install: installOnPhone };
+  }
   const { check } = await import("@tauri-apps/plugin-updater");
   const update = await check();
-  try { localStorage.setItem(LAST_CHECK, String(Date.now())); } catch { /* storage unavailable */ }
+  checkedNow();
   if (!update) return null;
   return {
     version: update.version,
-    notes: update.body ?? "",
     async install(onProgress) {
       let total: number | null = null, received = 0;
       await update.downloadAndInstall((e) => {

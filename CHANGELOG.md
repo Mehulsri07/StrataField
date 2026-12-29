@@ -8,8 +8,15 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 ### New
 - **Rainwater harvesting tubewells.** New borewell has a **Tubewell type**: Pump (as before) or
   Rainwater harvesting. A rainwater harvesting tubewell has no pump, so its pump boxes are left out.
+- **The phone app updates itself.** When there is a newer version it says so: tap **Update**, then
+  confirm when Android asks. **More → Check for updates** looks for one at any time. The borewells on
+  the phone stay. The phone app is now in the downloads below, next to the one for the computer.
+  A phone that already has StrataField may need it uninstalled one last time: **sync first**, because
+  that removes borewells that were not sent to the computer.
 
 ### Changed
+- **The phone app has StrataField's own logo**, and while you type, the page stays clear of the clock
+  and the keyboard.
 - **A new look.** Bigger, bolder headings, a dark water-coloured menu and page headers, and larger
   buttons and menu items.
 - **Home is redrawn.** The newest borewells stand side by side with their soil and water, a map

@@ -64,7 +64,10 @@ export function AppShell() {
           {startup?.error ? (
             <CannotOpen message={startup.error} folder={startup.dataFolder} />
           ) : (
-            <ScreenError key={pathname}><Outlet /></ScreenError>
+            <>
+              <UpdateNotice />
+              <ScreenError key={pathname}><Outlet /></ScreenError>
+            </>
           )}
         </main>
         <BottomBar />

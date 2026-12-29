@@ -3,6 +3,8 @@ mod field;
 mod geocode;
 mod guard;
 mod offline_map;
+#[cfg(any(target_os = "android", test))]
+mod phone_update;
 mod photo;
 mod state;
 mod support;
@@ -16,7 +18,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init());
-    // Self-update and restart are for the computer; the phone app is installed from an APK.
+    // Self-update and restart on the computer. The phone has its own way (phone_update.rs).
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -27,6 +29,8 @@ pub fn run() {
     // Scans the pairing code on the computer's screen.
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(phone_update::commands::plugin());
     let app = builder
         .setup(|app| {
             let locations = state::Locations::for_platform(app)?;
@@ -65,6 +69,10 @@ pub fn run() {
             sync::client::commands::phone_pair_with,
             #[cfg(mobile)]
             sync::client::commands::phone_sync,
+            #[cfg(target_os = "android")]
+            phone_update::commands::phone_update_check,
+            #[cfg(target_os = "android")]
+            phone_update::commands::phone_update_install,
             field::field_list,
             field::field_get,
             field::field_save,
