@@ -398,6 +398,8 @@ computer. The same is true, once, for a phone that has an app built before this 
 
 To try an update without a release, build with `STRATA_PHONE_UPDATE_URL` set to the address of your
 own `latest.json`, and with `ANDROID_KEYSTORE` and `ANDROID_KEYSTORE_PASSWORD` set to a test key.
+Also open a build without `STRATA_PHONE_UPDATE_URL`: a plain `http://` address skips the certificate
+check, which is how 1.1.0 went out closing itself on every phone with internet.
 
 ---
 
