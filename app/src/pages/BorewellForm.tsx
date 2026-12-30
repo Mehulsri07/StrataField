@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { Borewell, BorewellInput, DrillingMethod, FieldPhoto, FieldRecord, LocationSource, Material, PipeSegment, StrataLayer, TubewellType } from "@strata/core";
 import { checkBorewell, hasProblems, type Issue } from "@strata/core";
@@ -244,6 +244,29 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
   const saved = useRef(false);
   const readOnly = record?.sent ?? false;
 
+  const index = steps.findIndex((s) => s.id === step);
+  const go = (s: StepId) => {
+    setVisited(new Set([...visited, step, s]));
+    setStep(s);
+    document.querySelector("main")?.scrollTo({ top: 0 });
+  };
+
+  // The phone's own Back button: closes what is open over the form, else goes one step back, else leaves.
+  const onPhoneBack = useEffectEvent((canGoBack: boolean) => {
+    // A list that was opened once stays in the page, hidden: only what is showing counts.
+    const open = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="listbox"]')].some((e) => e.getClientRects().length > 0);
+    if (open) {
+      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    } else if (index > 0 && !readOnly) go(steps[index - 1].id);
+    else if (canGoBack) navigate(-1);
+    else navigate("/borewells");
+  });
+  useEffect(() => {
+    if (!isPhone || isPreview) return;
+    const listening = import("@tauri-apps/api/app").then((m) => m.onBackButtonPress(({ canGoBack }) => onPhoneBack(canGoBack)));
+    return () => { void listening.then((l) => l.unregister()); };
+  }, []);
+
   useEffect(() => {
     if (!editing) return;
     api.borewells.get(id).then((r) => {
@@ -341,13 +364,6 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
   const fieldMsg = (field: string) => (visited.has(step) ? borewellIssues.find((i) => i.field === field) : undefined);
   const err = (field: string) => { const i = fieldMsg(field); return i?.severity === "problem" || i?.red ? i.message : undefined; };
   const warn = (field: string) => { const i = fieldMsg(field); return i?.severity === "warning" && !i.red ? i.message : undefined; };
-
-  const go = (s: StepId) => {
-    setVisited(new Set([...visited, step, s]));
-    setStep(s);
-    document.querySelector("main")?.scrollTo({ top: 0 });
-  };
-  const index = steps.findIndex((s) => s.id === step);
 
   const startOver = () => {
     safeSet(DRAFT_KEY, null);
@@ -606,8 +622,8 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
 
       {isPhone && step === "layers" && drawing}
 
-      {/* On the phone it stays at the bottom of the screen, over the page. */}
-      <div className={cn("flex items-center gap-3 border-t border-border", isPhone ? "sticky bottom-0 z-20 -mx-4 -mb-8 bg-background px-4 py-3" : "flex-wrap pt-6")}>
+      {/* On the phone it stays at the bottom of the screen, over the page; at the end of the page while the keyboard is open. */}
+      <div className={cn("flex items-center gap-3 border-t border-border", isPhone ? "sticky bottom-0 z-20 -mx-4 -mb-8 bg-background px-4 py-3 [[data-keyboard]_&]:static" : "flex-wrap pt-6")}>
         {index > 0 && <Button size="lg" variant="outline" className="border-2 border-edge" onClick={() => go(steps[index - 1].id)}>{text.actions.back}</Button>}
         <div className={cn("ml-auto flex gap-3", isPhone ? "flex-1 *:flex-1" : "flex-wrap")}>
           {editing && step !== "check" && (

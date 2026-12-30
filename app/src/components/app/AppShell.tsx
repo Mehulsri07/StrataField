@@ -187,10 +187,13 @@ function Sidebar({ summary }: { summary: Summary | null }) {
   );
 }
 
-/** The phone's navigation: four large buttons along the bottom edge. */
+/**
+ * The phone's navigation: four large buttons along the bottom edge.
+ * Hidden while the keyboard is open (MainActivity.kt sets `data-keyboard`), to leave room for the box being typed in.
+ */
 function BottomBar() {
   return (
-    <nav aria-label="Main" className="deep grid grid-cols-4 bg-sidebar px-1.5 pt-1.5 pb-[max(env(safe-area-inset-bottom),14px)]">
+    <nav aria-label="Main" className="deep grid grid-cols-4 bg-sidebar px-1.5 pt-1.5 pb-[max(env(safe-area-inset-bottom),14px)] [[data-keyboard]_&]:hidden">
       {PHONE_NAV.map((n) => (
         <NavLink
           key={n.to}

@@ -5,6 +5,13 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 
 ## [Unreleased]
 
+### Fixed
+- **Phone: you can see the box you are typing in.** The Next button and the menu covered it while
+  the keyboard was open.
+- **Phone: the Back button goes one step back in New borewell**, and closes an open list or the map
+  first. It used to leave the form.
+- **Phone: borewells not sent to the computer yet are on the map too**, once they have a location.
+
 ## [1.1.1] - 2026-12-30
 
 ### Fixed
