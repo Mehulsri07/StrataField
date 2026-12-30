@@ -86,8 +86,22 @@ pub async fn offline_map_download(
     offline_map_status(state)
 }
 
+/// Every internet client starts here. On the phone, reqwest's own certificate check needs Android
+/// set-up that Tauri does not do, and without it the first https request closes the whole app. So
+/// the phone app brings Mozilla's list of certificate authorities instead.
+pub(crate) fn client_builder() -> reqwest::ClientBuilder {
+    let builder = reqwest::Client::builder().user_agent(USER_AGENT);
+    #[cfg(target_os = "android")]
+    let builder = builder.tls_certs_only(
+        webpki_root_certs::TLS_SERVER_ROOT_CERTS
+            .iter()
+            .filter_map(|cert| reqwest::Certificate::from_der(cert).ok()),
+    );
+    builder
+}
+
 pub(crate) fn client() -> reqwest::Result<reqwest::Client> {
-    reqwest::Client::builder().user_agent(USER_AGENT).build()
+    client_builder().build()
 }
 
 /// Downloads `url` to `dest`, reporting progress as `event` events. `what` names it in messages.

@@ -5,6 +5,12 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 
 ## [Unreleased]
 
+### Fixed
+- **The phone app no longer closes by itself just after opening.** Version 1.1.0 did this whenever
+  the phone had internet. It cannot update itself, so install the new phone app from the downloads
+  below **over** the old one. **Do not uninstall the old one first**: that removes borewells that
+  were not sent to the computer.
+
 ## [1.1.0] - 2026-12-29
 
 ### New

@@ -4,11 +4,6 @@
 use std::time::Duration;
 
 const ENDPOINT: &str = "https://photon.komoot.io/api/";
-const USER_AGENT: &str = concat!(
-    "StrataField/",
-    env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/Mehulsri07/StrataField)"
-);
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,8 +55,7 @@ pub async fn search(query: &str) -> Result<Vec<Place>, String> {
     // answer after the first skips the handshake.
     static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
     let client = CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent(USER_AGENT)
+        crate::offline_map::client_builder()
             .timeout(Duration::from_secs(8))
             .build()
             .unwrap_or_default()
