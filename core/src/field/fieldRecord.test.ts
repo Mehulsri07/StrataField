@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldRecordToImport, parseFieldFile, toFieldFile, type FieldRecord } from './fieldRecord';
+import { fieldRecordToImport, parseFieldFile, recordedItems, toFieldFile, type FieldRecord } from './fieldRecord';
 
 const record: FieldRecord = {
   id: '3f2b8c1e-5a4d-4e6f-8a7b-9c0d1e2f3a4b',
@@ -38,6 +38,15 @@ describe('field records', () => {
   it('rejects_newer_versions', () => {
     const file = JSON.stringify({ format: 'strata-field', version: 2, records: [] });
     expect(() => parseFieldFile(file)).toThrow('This file comes from a newer StrataField. Update the app on this computer.');
+  });
+
+  it('recorded_items_leave_out_those_already_in_the_copy', () => {
+    const dated = { ...record, borewell: { ...record.borewell, date: '2015-03-01', waterLevel: 40 } };
+    const [item, ...rest] = recordedItems([dated], []);
+    expect(rest).toEqual([]);
+    expect(item.borewell).toMatchObject({ id: record.id, latitude: 26.89, longitude: 80.94, waterLevel: 40, waterLevelOn: '2015-03-01' });
+    expect(item.strata).toMatchObject([{ startDepth: 0, endDepth: 120, borewellId: record.id }]);
+    expect(recordedItems([dated], [item])).toEqual([]);
   });
 
   it('import_keeps_the_id_and_layers', () => {

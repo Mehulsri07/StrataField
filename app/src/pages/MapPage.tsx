@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Map as LeafletMap } from "leaflet";
 import type { Borewell, BorewellListItem, StrataLayer } from "@strata/core";
-import { isRecentWater, recentCutoff, waterColour, waterPoints } from "@strata/core";
+import { isRecentWater, recentCutoff, recordedItems, waterColour, waterPoints } from "@strata/core";
 import { Layers, MapPin, Maximize, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PhoneRow } from "@/components/app/FieldRecords";
@@ -12,7 +12,8 @@ import { BorewellPins, FitBorewells } from "@/components/map/BorewellPins";
 import { WaterLayer, WaterLegend, WaterPeriod } from "@/components/map/WaterLayer";
 import { StrataStrip } from "@/components/geology/patterns";
 import { useLayerPopup } from "@/components/geology/useLayerPopup";
-import { useBorewells } from "@/lib/data";
+import { api } from "@/lib/api";
+import { useBorewells, useLoad } from "@/lib/data";
 import { useWaterYears } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
 import { text } from "@/text";
@@ -23,6 +24,7 @@ export function MapPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const items = useBorewells();
+  const recorded = useLoad("field-records", () => (isPhone ? api.field.list() : Promise.resolve([])));
   const [showWater, setShowWater] = useState(true);
   // Opened from a borewell ("Show on map"): select it and zoom to it once, until "Show all".
   const [focusId] = useState(() => params.get("select"));
@@ -30,7 +32,9 @@ export function MapPage() {
   const [fit, setFit] = useState(0);
   const { showLayer, popup } = useLayerPopup({ canEdit: !isPhone });
 
-  const all = useMemo(() => items.data ?? [], [items.data]);
+  // On the phone, with those recorded here that the computer's copy does not have yet.
+  const onlyHere = useMemo(() => recordedItems(recorded.data ?? [], items.data ?? []), [recorded.data, items.data]);
+  const all = useMemo(() => [...(items.data ?? []), ...onlyHere], [items.data, onlyHere]);
   const borewells = useMemo(() => all.map((i) => i.borewell), [all]);
   const located = useMemo(() => borewells.filter((b) => b.latitude != null && b.longitude != null), [borewells]);
   // The side list in ID order: sorted when the borewells change, not on every click.
@@ -78,7 +82,8 @@ export function MapPage() {
             <WaterPeriod size="sm" className="h-11! border border-input bg-card font-medium shadow-panel" />
           </div>
         </div>
-        {selected && <SelectedCard item={selected} onClose={() => setSelectedId(null)} onOpen={() => navigate(`/borewell/${selected.borewell.id}`)} onLayer={(l) => showLayer(l)} />}
+        {selected && <SelectedCard item={selected} onClose={() => setSelectedId(null)} onOpen={() => navigate(`/${onlyHere.includes(selected) ? "field" : "borewell"}/${selected.borewell.id}`)}
+          onLayer={onlyHere.includes(selected) ? undefined : (l) => showLayer(l)} />}
         {popup}
       </div>
     );
@@ -192,7 +197,7 @@ function WaterDot({ b, cutoff }: { b: Borewell; cutoff: string }) {
 
 /** The chosen borewell, over the phone's map. */
 function SelectedCard({ item, onClose, onOpen, onLayer }: {
-  item: BorewellListItem; onClose: () => void; onOpen: () => void; onLayer: (l: StrataLayer) => void;
+  item: BorewellListItem; onClose: () => void; onOpen: () => void; onLayer?: (l: StrataLayer) => void;
 }) {
   const b = item.borewell;
   return (

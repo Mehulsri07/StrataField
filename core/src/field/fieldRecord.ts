@@ -2,7 +2,7 @@
  * Borewells recorded on the phone, before they reach the computer. The phone keeps one record per
  * borewell outside its read-only copy, and sends them to the computer as one "phone file".
  */
-import type { BorewellInput, FieldPhoto, ImportedBorewell, PipeSegment, StrataLayer } from '../types';
+import type { Borewell, BorewellInput, BorewellListItem, FieldPhoto, ImportedBorewell, PipeSegment, StrataLayer } from '../types';
 
 export interface FieldRecord {
   /** Permanent, made when recording starts; becomes the borewell's own id on the computer. */
@@ -17,6 +17,15 @@ export interface FieldRecord {
   strata: Partial<StrataLayer>[];
   pipes: Partial<PipeSegment>[];
   photos: FieldPhoto[];
+}
+
+/** Borewells recorded on the phone that its copy does not have yet, in the shape of the borewell list. */
+export function recordedItems(records: FieldRecord[], copy: BorewellListItem[]): BorewellListItem[] {
+  const inCopy = new Set(copy.map(i => i.borewell.id));
+  return records.filter(r => !inCopy.has(r.id)).map(r => ({
+    borewell: { ...r.borewell, id: r.id, waterLevelOn: r.borewell.date || null } as Borewell,
+    strata: r.strata.map((l, i) => ({ ...l, id: `${r.id}-${i}`, borewellId: r.id }) as StrataLayer),
+  }));
 }
 
 export interface FieldFile {
