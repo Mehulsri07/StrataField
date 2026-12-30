@@ -5,6 +5,8 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-30
+
 ### Fixed
 - **The phone app no longer closes by itself just after opening.** Version 1.1.0 did this whenever
   the phone had internet. It cannot update itself, so install the new phone app from the downloads
