@@ -6,6 +6,8 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 ## [Unreleased]
 
 ### Fixed
+- **Phone: Pair with the computer works again.** The app closed, or showed an error, as soon as the
+  camera opened to scan the code.
 - **Phone: you can see the box you are typing in.** The Next button and the menu covered it while
   the keyboard was open.
 - **Phone: the Back button goes one step back in New borewell**, and closes an open list or the map

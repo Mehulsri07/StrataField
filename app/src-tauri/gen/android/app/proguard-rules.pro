@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# The QR scanner (ML Kit) creates these by name. Its own rule keeps the classes but, since Android's
+# build tools 9, no longer their constructors, and opening the camera then crashed the app.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
