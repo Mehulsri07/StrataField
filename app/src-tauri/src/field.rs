@@ -160,6 +160,20 @@ pub fn mark_delivered(data_dir: &Path, id: &str, sent: &Value) -> Res<bool> {
     Ok(true)
 }
 
+/// The computer said it no longer has this one: it can be changed, sent or deleted here again.
+#[cfg_attr(not(any(mobile, test)), allow(dead_code))]
+pub fn mark_unsent(data_dir: &Path, id: &str) -> Res<bool> {
+    let _writing = writing();
+    let path = path_of(data_dir, id)?;
+    let mut record = read_file(&path)?;
+    if !is_delivered(&record) {
+        return Ok(false);
+    }
+    record["status"] = "unsent".into();
+    write_file(&path, &record)?;
+    Ok(true)
+}
+
 /// Deletes sent records that are now in the read-only copy, and returns their ids.
 pub fn clear_imported(data_dir: &Path, ids_in_copy: &[String]) -> Res<Vec<String>> {
     let mut gone = vec![];

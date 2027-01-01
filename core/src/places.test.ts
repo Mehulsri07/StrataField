@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Borewell, Place } from './types';
-import { coordinatesIn, placeFits, rememberedPlace, searchTries, similarZones, tellingWords } from './places';
+import { areaOf, coordinatesIn, placeFits, rememberedPlace, searchTries, similarZones, tellingWords } from './places';
 
 const bw = (id: string, over: Partial<Borewell> = {}) =>
   ({ id, borewellId: id, ownerName: '', houseNo: '', address: '', area: '', city: 'Lucknow', latitude: null, longitude: null, locationSource: 'unknown', ...over }) as Borewell;
@@ -123,5 +123,15 @@ describe('similarZones', () => {
     expect(similarZones('Zone 6 · Indira Nagar', zones)).toEqual([]);
     expect(similarZones('Zone 7', zones)).toEqual([]);
     expect(similarZones('', zones)).toEqual([]);
+  });
+});
+
+describe('areaOf', () => {
+  it('takes the place and its surroundings, without the city', () => {
+    expect(areaOf('Vishal Khand, Gomti Nagar, Lucknow, Uttar Pradesh', 'Lucknow')).toBe('Vishal Khand, Gomti Nagar');
+    expect(areaOf('Chinhat, Lucknow, Uttar Pradesh', 'lucknow ')).toBe('Chinhat');
+    expect(areaOf('Lucknow, Uttar Pradesh', 'Lucknow')).toBe('');
+    expect(areaOf('Bithoor, Kanpur Nagar, Uttar Pradesh', 'Lucknow')).toBe('Bithoor');
+    expect(areaOf('', 'Lucknow')).toBe('');
   });
 });

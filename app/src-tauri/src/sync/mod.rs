@@ -72,12 +72,17 @@ pub fn read_greeting(key: &[u8; 32], sealed: &[u8]) -> Option<(Kind, u64)> {
 
 /// What the computer says about the borewells in a message.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct Received {
     /// On the computer as sent, waiting or imported.
     pub received: Vec<String>,
     /// Imported before in another version, so what was sent now is NOT on the computer.
     pub already_imported: Vec<String>,
+    /// Of those the phone asked about: not on the computer at all. They were taken off its list,
+    /// or deleted for good. Always empty from a computer that does not know the question yet.
+    pub missing: Vec<String>,
+    /// Of those the phone asked about: imported, and in the Recycle bin since.
+    pub in_bin: Vec<String>,
 }
 
 /// What the QR code holds. Kept in `<data folder>/pairing.json` on both devices, not in the

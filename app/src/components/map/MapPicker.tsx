@@ -2,20 +2,35 @@ import { useEffect, useRef, useState } from "react";
 import { CircleMarker, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import type { Map as LeafletMap } from "leaflet";
 import { Search } from "lucide-react";
-import { placeFits, type Borewell, type Place, type PlaceHint } from "@strata/core";
+import { kmBetween, placeFits, type Borewell, type Place, type PlaceHint } from "@strata/core";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { isPhone } from "@/lib/platform";
 import { BaseMap } from "./BaseMap";
 import { BorewellPins } from "./BorewellPins";
+import { cn } from "cn";
 import { text } from "@/text";
 
 /** `found` is the name of the searched place the point came from; absent when it was clicked on the map. */
-export interface Point { latitude: number; longitude: number; found?: string }
+export interface Point { latitude: number; longitude: number; found?: string;
+  /** The searched place this point is at or close to, also when the exact spot was clicked afterwards. */
+  near?: string }
 
 export function ClickToPlace({ onPick }: { onPick: (p: Point) => void }) {
   useMapEvents({ click: (e) => onPick({ latitude: e.latlng.lat, longitude: e.latlng.lng }) });
+  return null;
+}
+
+/** Redraws the map when its box changes size, as it does when the phone's keyboard opens or closes. */
+function FollowBox() {
+  const map = useMap();
+  useEffect(() => {
+    const watch = new ResizeObserver(() => map.invalidateSize());
+    watch.observe(map.getContainer());
+    return () => watch.disconnect();
+  }, [map]);
   return null;
 }
 
@@ -80,6 +95,7 @@ function PlaceSearch({ initial, tries, onChoose }: { initial: string; tries?: st
     chosen.current = p.name;
     setQuery(p.name);
     setPlaces([]);
+    if (isPhone) (document.activeElement as HTMLElement | null)?.blur(); // the keyboard makes room for the map
     onChoose(p);
   };
 
@@ -88,7 +104,7 @@ function PlaceSearch({ initial, tries, onChoose }: { initial: string; tries?: st
       <div className="relative">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
-          autoFocus
+          autoFocus={!isPhone} // there it opens the keyboard over the map
           role="combobox"
           aria-label="Search for a place"
           aria-expanded={places.length > 0}
@@ -159,6 +175,7 @@ export function PickMap({ initial, point, onPoint, search = "", tries, hint, oth
             <Tooltip permanent direction="top" offset={[0, -6]}>{b.borewellId}</Tooltip>
           </CircleMarker>
         ))}
+        <FollowBox />
         <ClickToPlace onPick={onPoint} />
         {point && <PlacedPin point={point} />}
       </BaseMap>
@@ -174,6 +191,9 @@ export function PickMap({ initial, point, onPoint, search = "", tries, hint, oth
   );
 }
 
+/** A spot clicked within this distance of the searched place still counts as being there. */
+const NEAR_KM = 1;
+
 /** Choose a borewell's position: search for a place to jump there, then click the exact spot. */
 export function MapPicker({ open, initial, onClose, onPick, ...map }: Omit<PickMapProps, "point" | "onPoint"> & {
   open: boolean;
@@ -182,17 +202,23 @@ export function MapPicker({ open, initial, onClose, onPick, ...map }: Omit<PickM
   onPick: (p: Point) => void;
 }) {
   const [point, setPoint] = useState<Point | null>(initial);
+  const searched = useRef<Point | null>(null);
+  const choose = (p: Point) => {
+    if (p.found) searched.current = p;
+    const s = searched.current;
+    setPoint({ ...p, near: s && kmBetween(s.latitude, s.longitude, p.latitude, p.longitude) <= NEAR_KM ? s.found : undefined });
+  };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-4xl">
-        <DialogHeader>
+      <DialogContent initialFocus={isPhone ? false : undefined} className={isPhone ? "top-0 left-0 h-full max-w-none translate-x-0 translate-y-0 flex flex-col gap-3 rounded-none pt-[calc(env(safe-area-inset-top)+0.75rem)] [[data-keyboard]_&>[data-slot=dialog-close]]:hidden" : "sm:max-w-4xl"}>
+        <DialogHeader className="[[data-keyboard]_&]:hidden">
           <DialogTitle>Pick the borewell on the map</DialogTitle>
           <DialogDescription>Search for a place to go there, then zoom in and click exactly where the borewell is. Click again to move it.</DialogDescription>
         </DialogHeader>
-        <div className="relative h-[60vh] min-h-[360px] overflow-hidden rounded-md border border-border">
-          {open && <PickMap initial={initial} point={point} onPoint={setPoint} {...map} />}
+        <div className={cn("relative overflow-hidden rounded-md border border-border", isPhone ? "min-h-0 flex-1" : "h-[60vh] min-h-[360px]")}>
+          {open && <PickMap initial={initial} point={point} onPoint={choose} {...map} />}
         </div>
-        <DialogFooter>
+        <DialogFooter className={isPhone ? "rounded-none pb-[max(env(safe-area-inset-bottom),1rem)] [[data-keyboard]_&]:hidden" : undefined}>
           <span className="num mr-auto self-center text-sm text-muted-foreground">
             {point ? `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}${point.found ? " · approximate, click the exact spot" : ""}` : "No point chosen yet"}
           </span>
