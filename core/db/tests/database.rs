@@ -1213,3 +1213,129 @@ fn import_notes_are_kept_in_history_and_recent_history_is_newest_first() {
     assert!(recent[0].id > recent[1].id);
     assert_eq!(recent[0].summary, "Imported 1 borewell from site log.xlsx");
 }
+
+#[test]
+fn correcting_the_water_level_or_date_corrects_the_reading_it_came_from() {
+    let (_dir, db) = open_temp();
+    let b = db
+        .with_tx(|tx| borewells::create(tx, &input("BW-W3")))
+        .unwrap();
+    let edit = |f: &dyn Fn(&mut strata_db::models::BorewellInput)| {
+        let mut i = input("BW-W3");
+        let now = db.with(|c| borewells::get(c, &b.id)).unwrap();
+        i.water_level = now.water_level;
+        i.dynamic_water_level = now.dynamic_water_level;
+        f(&mut i);
+        db.with_tx(|tx| borewells::update(tx, &b.id, &i)).unwrap()
+    };
+    let add = |on: &str, level: Option<f64>, pumping: Option<f64>| {
+        let r = WaterReading {
+            measured_on: on.into(),
+            static_level: level,
+            dynamic_level: pumping,
+            ..Default::default()
+        };
+        db.with_tx(|tx| layers::add_water_reading(tx, &b.id, &r))
+            .unwrap()
+    };
+    let later = add("2027-08-01", Some(125.0), None);
+
+    // A slip in the level, put right in Edit details, stays right when a reading is added.
+    edit(&|i| i.water_level = Some(152.0));
+    add("2027-09-01", None, Some(170.0));
+    assert_eq!(
+        levels(&db, &b.id),
+        vec![
+            ("2026-08-08".into(), Some(110.0)),
+            ("2027-08-01".into(), Some(152.0)),
+            ("2027-09-01".into(), None)
+        ]
+    );
+    let now = db.with(|c| borewells::get(c, &b.id)).unwrap();
+    assert_eq!(now.water_level, Some(152.0));
+
+    // The lowering date moves the reading recorded with the borewell, and no other.
+    let moved = edit(&|i| i.date = "2016-08-08".into());
+    assert_eq!(moved.water_level, Some(152.0));
+    assert_eq!(levels(&db, &b.id)[0], ("2016-08-08".into(), Some(110.0)));
+    assert_eq!(levels(&db, &b.id).len(), 3);
+
+    // Emptied: the reading goes, and the one before it is the newest again.
+    let emptied = edit(&|i| i.water_level = None);
+    assert_eq!(emptied.water_level, Some(110.0));
+    assert!(!levels(&db, &b.id).iter().any(|l| l.0 == later.measured_on));
+}
+
+#[test]
+fn removing_the_only_reading_also_clears_the_level_it_gave() {
+    let (_dir, db) = open_temp();
+    let mut dry = input("BW-W4");
+    dry.water_level = None;
+    let b = db.with_tx(|tx| borewells::create(tx, &dry)).unwrap();
+    let wrong = WaterReading {
+        measured_on: "2027-08-01".into(),
+        static_level: Some(999.0),
+        ..Default::default()
+    };
+    let wrong = db
+        .with_tx(|tx| layers::add_water_reading(tx, &b.id, &wrong))
+        .unwrap();
+    db.with_tx(|tx| layers::delete_water_reading(tx, &wrong.id))
+        .unwrap();
+    let now = db.with(|c| borewells::get(c, &b.id)).unwrap();
+    assert_eq!(now.water_level, None);
+}
+
+#[test]
+fn an_edit_keeps_the_position_accuracy_and_ground_height_until_the_place_changes() {
+    let (_dir, db) = open_temp();
+    let mut i = input("BW-E1");
+    i.location_accuracy_m = Some(6.0);
+    i.ground_elevation_m = Some(121.0);
+    let b = db.with_tx(|tx| borewells::create(tx, &i)).unwrap();
+    // The form does not send them.
+    let mut edit = input("BW-E1");
+    edit.owner_name = "Corrected".into();
+    let after = db
+        .with_tx(|tx| borewells::update(tx, &b.id, &edit))
+        .unwrap();
+    assert_eq!(
+        (after.location_accuracy_m, after.ground_elevation_m),
+        (Some(6.0), Some(121.0))
+    );
+    edit.latitude = Some(26.9);
+    let moved = db
+        .with_tx(|tx| borewells::update(tx, &b.id, &edit))
+        .unwrap();
+    assert_eq!(
+        (moved.location_accuracy_m, moved.ground_elevation_m),
+        (None, None)
+    );
+}
+
+#[test]
+fn layers_carry_the_group_of_their_soil_type() {
+    let (_dir, db) = open_temp();
+    let b = db
+        .with_tx(|tx| borewells::create(tx, &input("BW-G1")))
+        .unwrap();
+    let murrum = Material {
+        id: String::new(),
+        name: "Murrum".into(),
+        color: "#aa5500".into(),
+        pattern: "dots".into(),
+        is_custom: true,
+        lithology_class: None,
+        lithology_family: Some("SAND".into()),
+    };
+    let murrum = db.with_tx(|tx| materials::create(tx, &murrum)).unwrap();
+    db.with_tx(|tx| layers::replace_strata(tx, &b.id, &[layer(0.0, 90.0, &murrum.id)]))
+        .unwrap();
+    let listed = db
+        .with(|c| borewells::search(c, &Default::default()))
+        .unwrap();
+    assert_eq!(
+        listed[0].strata[0].lithology_family.as_deref(),
+        Some("SAND")
+    );
+}

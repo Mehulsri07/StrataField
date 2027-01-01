@@ -19,6 +19,9 @@ type SaveState = "saved" | "unsaved" | "saving" | "blocked" | "failed";
 /** How long to wait after the last change before saving automatically. */
 const AUTOSAVE_MS = 1200;
 
+/** Changes that could not be saved because of a problem, by borewell, until the app closes. */
+const unfinished = new Map<string, Rows>();
+
 export function EditLayers() {
   const { id = "" } = useParams();
   const { bump } = useDataVersion();
@@ -38,7 +41,7 @@ export function EditLayers() {
         const initial = rowsFrom(r.strata, r.pipes, m);
         setRecord(r);
         setMaterials(m);
-        setRows(initial);
+        setRows(unfinished.get(id) ?? initial);
         setSavedJson(JSON.stringify(initial));
       })
       .catch((e) => setError(String(e)));
@@ -56,8 +59,12 @@ export function EditLayers() {
     pending.current = null;
     if (!rows || !record) return;
     const json = JSON.stringify(rows);
+    unfinished.delete(id);
     if (json === savedJson) return;
-    if (blocked) return;
+    if (blocked) {
+      unfinished.set(id, rows);
+      return;
+    }
     const save = async () => {
       pending.current = null;
       setState("saving");
@@ -78,10 +85,13 @@ export function EditLayers() {
     pending.current = save;
     const timer = window.setTimeout(save, AUTOSAVE_MS);
     return () => window.clearTimeout(timer);
-  }, [rows, record, materials, blocked, bump, savedJson]);
+  }, [id, rows, record, materials, blocked, bump, savedJson]);
 
   // Leaving the screen before that moment is up: save now, so the last change is not lost.
-  useEffect(() => () => void pending.current?.(), []);
+  useEffect(() => () => {
+    void pending.current?.();
+    if (unfinished.has(id)) toast.warning("The last changes to the layers are not saved. Open Edit layers again to finish them.");
+  }, [id]);
 
   if (error) return <Page><PageHeader title="Borewell not found" sub={error} actions={<Button variant="outline" render={<Link to="/borewells" />}>Back to Borewells</Button>} /></Page>;
   if (!record || !rows) return <Page><p className="text-muted-foreground">Loading…</p></Page>;

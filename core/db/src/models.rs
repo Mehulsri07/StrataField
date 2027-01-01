@@ -121,6 +121,8 @@ pub struct StrataLayer {
     pub pattern: String,
     pub remarks: String,
     pub water_bearing: bool,
+    /// The group of its soil type, for matching layers between borewells. Read only.
+    pub lithology_family: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

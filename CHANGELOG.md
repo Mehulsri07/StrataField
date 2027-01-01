@@ -8,6 +8,16 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 ### Fixed
 - **Phone: Pair with the computer works again.** The app closed, or showed an error, as soon as the
   camera opened to scan the code.
+- **A water level or lowering date corrected in Edit details stays corrected.** The Water tab kept the
+  old figure, and adding or removing a reading later put the old level back on the borewell.
+- **Removing a borewell's only water reading also clears the level it gave.** A level typed by mistake
+  used to stay on the borewell.
+- **Editing a borewell no longer loses its ground height and GPS accuracy.** They are kept unless the
+  location is changed.
+- **The group chosen for a soil type in Settings is used in cross-sections.** Soil types you added
+  were always matched as “Other”.
+- **Edit layers: changes that cannot be saved yet are kept when you leave the screen**, until
+  StrataField is closed, and a message says so. They were lost without a word.
 - **Phone: you can see the box you are typing in.** The Next button and the menu covered it while
   the keyboard was open.
 - **Phone: the Back button goes one step back in New borewell**, and closes an open list or the map
