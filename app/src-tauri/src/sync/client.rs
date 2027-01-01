@@ -2,7 +2,7 @@
 
 use super::{crypto, greeting, Kind, Pairing, Received, FAILED, OK, TOO_LARGE};
 use crate::field;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -148,6 +148,34 @@ pub async fn send_unsent(data_dir: &Path, pairing: &Pairing) -> Result<Sent, Str
     Ok(result)
 }
 
+/// Asks about the borewells sent earlier that are not in the computer's copy. Those it no longer
+/// has become unsent again, with a sentence for each; those in its Recycle bin leave the phone.
+pub async fn check_sent(data_dir: &Path, pairing: &Pairing) -> Result<Vec<String>, String> {
+    let (records, _) = field::list(data_dir)?;
+    let waiting: Vec<&Value> = records.iter().filter(|r| field::is_delivered(r)).collect();
+    if waiting.is_empty() {
+        return Ok(vec![]);
+    }
+    let ids: Vec<&Value> = waiting.iter().map(|r| &r["id"]).collect();
+    let file = json!({ "format": "strata-field", "version": 1, "records": [], "check": ids });
+    let plain = serde_json::to_vec(&file).map_err(|e| e.to_string())?;
+    let answer = ask(pairing, &reach(pairing).await?, Kind::Send, &plain).await?;
+    let said: Received = serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
+    field::clear_imported(data_dir, &said.in_bin)?;
+    let mut told = vec![];
+    for id in &said.missing {
+        if field::mark_unsent(data_dir, id)? {
+            let name = waiting
+                .iter()
+                .find(|r| r["id"] == id.as_str())
+                .and_then(|r| r["borewell"]["borewellId"].as_str())
+                .unwrap_or(id);
+            told.push(format!("{name} was removed on the computer, so on this phone it is “Not sent yet” again. Correct it, or delete it. If you leave it, the next sync sends it again."));
+        }
+    }
+    Ok(told)
+}
+
 /// Fetches the computer's copy into a file beside the current one, which stays in use until
 /// the new one is installed.
 pub async fn fetch_copy(data_dir: &Path, pairing: &Pairing) -> Result<PathBuf, String> {
@@ -187,7 +215,7 @@ pub mod commands {
             .map_err(|_| "Still syncing. Wait a moment, then look again.")?;
         let data_dir = PathBuf::from(&state.startup.data_folder);
         let pairing = Pairing::load(&data_dir).ok_or(NOT_PAIRED)?;
-        let Sent { sent, problems } = send_unsent(&data_dir, &pairing).await?;
+        let Sent { sent, mut problems } = send_unsent(&data_dir, &pairing).await?;
         let copy = fetch_copy(&data_dir, &pairing).await?;
         state.install_copy(&copy)?;
         let (records, _) = field::list(&data_dir)?;
@@ -195,14 +223,17 @@ pub mod commands {
             .iter()
             .filter_map(|r| r["id"].as_str().map(Into::into))
             .collect();
-        let db = state.db()?;
-        let (in_copy, total) = db
+        // In one statement, so the database is let go before the next wait.
+        let (in_copy, total) = state
+            .db()?
             .with(|c| {
                 let total = c.query_row("SELECT COUNT(*) FROM borewells", [], |r| r.get(0))?;
                 Ok((borewells::existing(c, &ids)?, total))
             })
             .map_err(|e| e.to_string())?;
         let cleared = field::clear_imported(&data_dir, &in_copy)?.len();
+        // The sync itself is done by now; a question that gets no answer is asked again next time.
+        problems.extend(check_sent(&data_dir, &pairing).await.unwrap_or_default());
         Ok(SyncResult {
             sent,
             problems,

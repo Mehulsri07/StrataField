@@ -54,6 +54,16 @@ export function searchTries(address: string, city: string): string[] {
   return tries;
 }
 
+/**
+ * What to write under Area for a place found on the map ("Vishal Khand, Gomti Nagar, Lucknow,
+ * Uttar Pradesh"): its name and what is around it, up to the city.
+ */
+export function areaOf(found: string, city: string): string {
+  const parts = found.split(',').map((p) => p.trim()).filter(Boolean);
+  const town = parts.findIndex((p) => p.toLowerCase() === city.trim().toLowerCase());
+  return parts.slice(0, town < 0 ? 1 : Math.min(town, 2)).join(', ');
+}
+
 /** Search results from further than this from the middle of Lucknow are some other place. */
 const REACH_KM = 40;
 const CENTRE = { latitude: 26.85, longitude: 80.95 };

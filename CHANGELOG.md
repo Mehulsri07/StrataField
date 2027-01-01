@@ -18,6 +18,12 @@ for a version is copied into its GitHub release notes, so write it for the peopl
   were always matched as “Other”.
 - **Edit layers: changes that cannot be saved yet are kept when you leave the screen**, until
   StrataField is closed, and a message says so. They were lost without a word.
+- **Phone: a borewell no longer stays on “Sent, waiting for import” for ever.** If it was removed on
+  the computer, the next sync puts it back under “Not sent yet”, to correct, send or delete. If it is
+  in the computer's Recycle bin, it leaves the phone. Update both the computer and the phone for this.
+- **Phone: Save is on every step when you reopen a borewell that is not sent yet**, not only the last.
+- **Phone: the map for picking a spot fills the screen**, also while the keyboard is open. After
+  searching for a place and choosing the spot there, an empty Area is filled in with its name.
 - **Phone: you can see the box you are typing in.** The Next button and the menu covered it while
   the keyboard was open.
 - **Phone: the Back button goes one step back in New borewell**, and closes an open list or the map

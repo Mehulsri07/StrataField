@@ -23,7 +23,7 @@ import { isPhone } from "@/lib/platform";
 import { useBorewells, useDataVersion, useLoad } from "@/lib/data";
 import { columnPipeText, formatDate, pumpText, zoneName, zoneWarning } from "@/lib/format";
 import { PickOrAdd } from "@/components/app/PickOrAdd";
-import { numberText, parseCoordinatePair, parseNumber, PUMP_MAKES, splitPump, TUBEWELL_TYPES } from "@strata/core";
+import { areaOf, numberText, parseCoordinatePair, parseNumber, PUMP_MAKES, splitPump, TUBEWELL_TYPES } from "@strata/core";
 import { text } from "@/text";
 import { cn } from "cn";
 
@@ -629,6 +629,10 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
           {editing && step !== "check" && (
             <Button size="lg" variant="outline" className="border-2 border-edge" disabled={saving || hasProblems(borewellIssues)} onClick={save}>Save changes</Button>
           )}
+          {/* A borewell opened again on the phone, often to change one box. What is wrong is listed on the last step. */}
+          {mode === "field" && step !== "check" && (
+            <Button size="lg" variant="outline" className="border-2 border-edge" disabled={saving || preparing > 0} onClick={() => (hasProblems(allIssues) ? go("check") : save())}>Save</Button>
+          )}
           {step !== "check" ? (
             <Button size="lg" onClick={() => go(steps[index + 1].id)}>{isPhone ? "Next" : `Next: ${steps[index + 1].label}`}</Button>
           ) : (
@@ -761,8 +765,9 @@ function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others, accur
         others={others}
         onClose={() => setPicking(null)}
         onPick={(p) => {
-          set({ latitude: p.latitude.toFixed(6), longitude: p.longitude.toFixed(6), locationSource: p.found ? "address" : "map" });
-          setNote(p.found ? `Found: ${p.found}. This is approximate, so a photo's GPS or typed coordinates are better when you have them.` : "Location picked on the map.");
+          const area = f.area || f.address ? "" : areaOf(p.near ?? "", f.city);
+          set({ latitude: p.latitude.toFixed(6), longitude: p.longitude.toFixed(6), locationSource: p.found ? "address" : "map", ...(area && { area }) });
+          setNote(p.found ? `Found: ${p.found}. This is approximate, so a photo's GPS or typed coordinates are better when you have them.` : area ? `Location picked on the map. The area was filled in as “${area}”. Change it if it is not right.` : "Location picked on the map.");
           setPicking(null);
         }}
       />

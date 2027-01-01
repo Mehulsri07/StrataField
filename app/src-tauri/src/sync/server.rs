@@ -72,6 +72,29 @@ fn handle_send(db: &Database, key: &[u8; 32], body: &[u8]) -> Result<Vec<u8>, u8
         }
         result.received.push(id.clone());
     }
+    // What the phone had sent before and is still waiting for.
+    for id in file["check"].as_array().into_iter().flatten() {
+        let id = id.as_str().unwrap_or_default().to_string();
+        if field::record_path(&folder, &id)
+            .map_err(|_| FAILED)?
+            .exists()
+        {
+            continue;
+        }
+        let in_bin = db
+            .with(
+                |c| match borewells::existing(c, std::slice::from_ref(&id))?.is_empty() {
+                    true => Ok(None),
+                    false => Ok(Some(borewells::get(c, &id)?.deleted_at.is_some())),
+                },
+            )
+            .map_err(|_| FAILED)?;
+        match in_bin {
+            None => result.missing.push(id),
+            Some(true) => result.in_bin.push(id),
+            Some(false) => {} // the phone's copy has it
+        }
+    }
     let answer = serde_json::to_vec(&result).map_err(|_| FAILED)?;
     Ok(crypto::seal(
         key,
@@ -282,7 +305,7 @@ pub fn from_phone_list(state: State<AppState>) -> Result<Vec<String>, String> {
     received(&*state.db()?)
 }
 
-/// Drops a received borewell the user does not want. It stays on the phone.
+/// Drops a received borewell the user does not want. It stays on the phone, as not sent once it syncs.
 #[tauri::command(async)]
 pub fn from_phone_remove(state: State<AppState>, id: String) -> Result<(), String> {
     let folder = received_folder(Path::new(&state.startup.data_folder));
@@ -525,6 +548,27 @@ mod tests {
         assert_eq!(client::send_unsent(phone.path(), &pairing).await, sent(1));
         assert_eq!(client::send_unsent(phone.path(), &pairing).await, sent(0));
         assert_eq!(received(&db).unwrap().len(), 3);
+
+        // Still waiting on the computer: nothing changes on the phone.
+        let none: Vec<String> = vec![];
+        assert_eq!(client::check_sent(phone.path(), &pairing).await, Ok(none));
+        assert_eq!(field::get(phone.path(), B).unwrap()["status"], "sent");
+
+        // Taken off the computer's list: the phone has it back, to correct, send or delete.
+        std::fs::remove_file(received_folder(db.data_dir()).join(format!("{d}.json"))).unwrap();
+        let told = client::check_sent(phone.path(), &pairing).await.unwrap();
+        assert_eq!(told.len(), 1);
+        assert_eq!(field::get(phone.path(), d).unwrap()["status"], "unsent");
+        assert_eq!(client::send_unsent(phone.path(), &pairing).await, sent(1));
+        assert_eq!(received(&db).unwrap().len(), 3);
+
+        // Imported and then put in the Recycle bin: the computer has it, so the phone lets it go.
+        import(&db, d);
+        db.with_tx(|tx| borewells::soft_delete(tx, d)).unwrap();
+        assert_eq!(received(&db).unwrap().len(), 2);
+        let none: Vec<String> = vec![];
+        assert_eq!(client::check_sent(phone.path(), &pairing).await, Ok(none));
+        assert!(field::get(phone.path(), d).is_err());
 
         import(&db, A);
         let copy = client::fetch_copy(phone.path(), &pairing).await.unwrap();

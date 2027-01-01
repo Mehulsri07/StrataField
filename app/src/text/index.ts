@@ -73,7 +73,7 @@ export const text = {
     openImport: "Check them",
     received: (n: number) => `From the phone (${n})`,
     dropAsk: (id: string) => `Remove ${id} from this list?`,
-    dropBody: "It is not in StrataField yet. It stays on the phone, and can be sent again from there as a file.",
+    dropBody: "It is not in StrataField yet. It stays on the phone. After the next sync it can be corrected, sent again or deleted there.",
     drop: "Remove",
     shareIntro: "Save the borewells recorded here as one file, send it to the computer (by cable, WhatsApp or email), and choose it there on Import Excel. They stay on this phone until the computer's next copy has them.",
     shareNone: "Every borewell recorded here is already on the computer.",
