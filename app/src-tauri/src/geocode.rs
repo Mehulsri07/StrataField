@@ -74,9 +74,9 @@ pub async fn search(query: &str) -> Result<Vec<Place>, String> {
         ])
         .send()
         .await
-        .map_err(|_| "Searching for a place needs an internet connection. You can still click the spot on the map.".to_string())?
+        .map_err(|_| "Searching for a place needs an internet connection. You can still pick the spot on the map.".to_string())?
         .error_for_status()
-        .map_err(|e| format!("The place search did not answer ({e}). Try again later, or click the spot on the map."))?
+        .map_err(|e| format!("The place search did not answer ({e}). Try again later, or pick the spot on the map."))?
         .json()
         .await
         .map_err(|e| e.to_string())?;

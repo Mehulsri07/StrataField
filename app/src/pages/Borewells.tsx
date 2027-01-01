@@ -92,6 +92,7 @@ export function Borewells() {
   // With no filter the rows are the whole list, which the total needs anyway: one load serves both.
   const rows = useLoad(narrowed ? JSON.stringify(filters) : ALL_BOREWELLS, () => api.borewells.search(narrowed ? filters : {}));
   const total = useBorewells();
+  const recorded = useLoad("field-records", () => (isPhone ? api.field.list() : Promise.resolve([])));
   const zones = useLoad("projects", () => api.projects.list());
   const materials = useLoad("materials", () => api.materials.list());
 
@@ -129,7 +130,8 @@ export function Borewells() {
   );
   const showing = <>Showing {shown.length} of {sorted.length === total.data?.length ? sorted.length : `${sorted.length} found (${total.data?.length ?? "…"} in all)`}</>;
 
-  const all = total.data?.length;
+  // On the phone, those recorded here and not in the computer's copy yet count as well.
+  const all = total.data && total.data.length + (recorded.data?.length ?? 0);
   const count = all == null ? text.pages.borewells.title : filtered ? `${sorted.length} of ${text.status.borewells(all)}` : text.status.borewells(all);
   const chosen = sorted.find((i) => i.borewell.id === chosenId) ?? sorted[0];
   const deepest = Math.max(100, ...sorted.map((i) => i.borewell.totalDepth ?? 0));
