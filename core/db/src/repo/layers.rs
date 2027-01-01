@@ -2,13 +2,14 @@
 
 use crate::db::{new_id, record_history};
 use crate::error::{DbError, Result};
-use crate::models::{PipeSegment, StrataLayer, WaterReading};
+use crate::models::{Borewell, PipeSegment, StrataLayer, WaterReading};
 use crate::repo::{borewells, materials};
 use rusqlite::{params, params_from_iter, types::Value, Connection, Row};
 use std::collections::HashMap;
 
 const STRATA_COLUMNS: &str =
-    "id, borewell_id, start_depth, end_depth, material, material_id, color, pattern, remarks, water_bearing";
+    "id, borewell_id, start_depth, end_depth, material, material_id, color, pattern, remarks, water_bearing,
+     (SELECT m.lithology_family FROM materials m WHERE m.id = material_id)";
 
 fn map_strata(r: &Row) -> rusqlite::Result<StrataLayer> {
     Ok(StrataLayer {
@@ -22,6 +23,7 @@ fn map_strata(r: &Row) -> rusqlite::Result<StrataLayer> {
         pattern: r.get(7)?,
         remarks: r.get(8)?,
         water_bearing: r.get(9)?,
+        lithology_family: r.get(10)?,
     })
 }
 
@@ -256,6 +258,7 @@ pub fn add_water_reading(
     {
         return Err(DbError::Invalid("Water level cannot be negative.".into()));
     }
+    follow_level(conn, borewell_id)?;
     // The level written on the borewell itself is its first reading; keep it before a later
     // reading takes its place as the current level. Migration 5 did this for older borewells.
     conn.execute(
@@ -299,6 +302,18 @@ pub fn delete_water_reading(conn: &Connection, reading_id: &str) -> Result<()> {
             |r| r.get(0),
         )
         .map_err(|_| DbError::NotFound("This water reading".into()))?;
+    follow_level(conn, &borewell_id)?;
+    for (level, reading) in LEVELS {
+        // With no other reading to take its place, the level this one gave goes with it.
+        conn.execute(
+            &format!(
+                "UPDATE borewells SET {level} = NULL
+                 WHERE id = ?1 AND {level} = (SELECT {reading} FROM water_readings WHERE id = ?2)
+                   AND NOT EXISTS (SELECT 1 FROM water_readings WHERE borewell_id = ?1 AND {reading} IS NOT NULL AND id <> ?2)"
+            ),
+            [&borewell_id, reading_id],
+        )?;
+    }
     conn.execute("DELETE FROM water_readings WHERE id = ?1", [reading_id])?;
     sync_current_level(conn, &borewell_id)?;
     record_history(
@@ -312,15 +327,76 @@ pub fn delete_water_reading(conn: &Connection, reading_id: &str) -> Result<()> {
     )
 }
 
+/// The borewell's own levels, and the column of its readings each one shows the newest of.
+const LEVELS: [(&str, &str); 2] = [
+    ("water_level", "static_level"),
+    ("dynamic_water_level", "dynamic_level"),
+];
+
+/// The reading a level on the borewell comes from. Of two on one day, the one added last.
+fn newest_with(reading: &str) -> String {
+    format!(
+        "SELECT rowid FROM water_readings WHERE borewell_id = ?1 AND {reading} IS NOT NULL
+         ORDER BY measured_on DESC, rowid DESC LIMIT 1"
+    )
+}
+
 fn sync_current_level(conn: &Connection, borewell_id: &str) -> Result<()> {
-    conn.execute(
-        "UPDATE borewells SET
-            water_level = COALESCE((SELECT static_level FROM water_readings WHERE borewell_id = ?1 AND static_level IS NOT NULL ORDER BY measured_on DESC LIMIT 1), water_level),
-            dynamic_water_level = COALESCE((SELECT dynamic_level FROM water_readings WHERE borewell_id = ?1 AND dynamic_level IS NOT NULL ORDER BY measured_on DESC LIMIT 1), dynamic_water_level)
-         WHERE id = ?1",
-        [borewell_id],
-    )?;
+    for (level, reading) in LEVELS {
+        let newest = newest_with(reading);
+        conn.execute(
+            &format!(
+                "UPDATE borewells SET {level} = COALESCE((SELECT {reading} FROM water_readings WHERE rowid = ({newest})), {level})
+                 WHERE id = ?1"
+            ),
+            [borewell_id],
+        )?;
+    }
     Ok(())
+}
+
+/// A level changed on the borewell itself is a correction of its newest reading. Without this the
+/// next reading added would bring the old figure back.
+fn follow_level(conn: &Connection, borewell_id: &str) -> Result<()> {
+    for (level, reading) in LEVELS {
+        let newest = newest_with(reading);
+        conn.execute(
+            &format!(
+                "UPDATE water_readings SET {reading} = b.{level} FROM borewells b
+                 WHERE water_readings.rowid = ({newest}) AND b.id = ?1 AND b.{level} IS NOT NULL"
+            ),
+            [borewell_id],
+        )?;
+    }
+    Ok(())
+}
+
+/// After an edit of the borewell: its readings follow a level or lowering date put right there.
+pub(crate) fn follow_edit(conn: &Connection, before: &Borewell, after: &Borewell) -> Result<()> {
+    let id = &after.id;
+    follow_level(conn, id)?;
+    let emptied = [
+        before.water_level.is_some() && after.water_level.is_none(),
+        before.dynamic_water_level.is_some() && after.dynamic_water_level.is_none(),
+    ];
+    for ((_, reading), _) in LEVELS.iter().zip(emptied).filter(|(_, e)| *e) {
+        let newest = newest_with(reading);
+        conn.execute(
+            &format!("UPDATE water_readings SET {reading} = NULL WHERE rowid = ({newest})"),
+            [id],
+        )?;
+    }
+    conn.execute(
+        "DELETE FROM water_readings WHERE borewell_id = ?1 AND static_level IS NULL AND dynamic_level IS NULL",
+        [id],
+    )?;
+    if before.date != after.date && !after.date.trim().is_empty() {
+        conn.execute(
+            "UPDATE water_readings SET measured_on = ?2 WHERE borewell_id = ?1 AND source = ?3 AND measured_on = ?4",
+            params![id, after.date, DRILLING_READING_SOURCE, before.date],
+        )?;
+    }
+    sync_current_level(conn, id)
 }
 
 fn touch(conn: &Connection, borewell_id: &str) -> Result<()> {

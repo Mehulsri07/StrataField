@@ -202,6 +202,22 @@ pub fn update(conn: &Connection, id: &str, input: &BorewellInput) -> Result<Bore
     validate(input)?;
     let before = get(conn, id)?;
     let project_id = projects::id_for_name(conn, &input.project)?;
+    // The form does not show these, so it does not send them: they stay true until the place changes.
+    let same_place = (input.latitude, input.longitude) == (before.latitude, before.longitude);
+    let kept = before.clone();
+    let (accuracy, height, height_source) = if same_place {
+        (
+            input.location_accuracy_m.or(kept.location_accuracy_m),
+            input.ground_elevation_m.or(kept.ground_elevation_m),
+            input.elevation_source.clone().or(kept.elevation_source),
+        )
+    } else {
+        (
+            input.location_accuracy_m,
+            input.ground_elevation_m,
+            input.elevation_source.clone(),
+        )
+    };
     conn.execute(
         "UPDATE borewells SET project_id = ?2, borewell_id = ?3, owner_name = ?4, house_no = ?5, area = ?6, city = ?7,
             address = ?8, latitude = ?9, longitude = ?10, location_source = ?11, location_accuracy_m = ?12,
@@ -213,8 +229,8 @@ pub fn update(conn: &Connection, id: &str, input: &BorewellInput) -> Result<Bore
          WHERE id = ?1",
         params![
             id, project_id, input.borewell_id.trim(), input.owner_name.trim(), input.house_no, input.area, input.city,
-            input.address, input.latitude, input.longitude, location_source(input), input.location_accuracy_m,
-            input.ground_elevation_m, input.elevation_source, input.bore_dia, input.pipe_dia, input.total_depth,
+            input.address, input.latitude, input.longitude, location_source(input), accuracy,
+            height, height_source, input.bore_dia, input.pipe_dia, input.total_depth,
             input.water_level, input.dynamic_water_level, input.depth_unit.as_deref().unwrap_or(&before.depth_unit),
             input.drilling_method, input.record_quality.as_deref().unwrap_or(&before.record_quality), input.remarks,
             input.date, now(), input.pump_type.trim(), input.pump_model.trim(), input.pump_hp, input.pump_lowering,
@@ -223,6 +239,7 @@ pub fn update(conn: &Connection, id: &str, input: &BorewellInput) -> Result<Bore
             input.tubewell_type.as_deref().unwrap_or(&before.tubewell_type),
         ],
     )?;
+    layers::follow_edit(conn, &before, &get(conn, id)?)?;
     let after = get(conn, id)?;
     record_history(
         conn,

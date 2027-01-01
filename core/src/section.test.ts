@@ -86,6 +86,11 @@ describe('runs and matching', () => {
     ]);
   });
 
+  it('uses the group chosen for a soil type added in Settings', () => {
+    const murrum = { ...L(40, 60, 'made-by-the-user'), lithologyFamily: 'SAND' as const };
+    expect(familyRuns([L(0, 40, 'clay'), murrum, L(60, 90, 'fine_sand')]).map(r => [r.family, r.bottom])).toEqual([['CLAY', 40], ['SAND', 90]]);
+  });
+
   it('matches runs in order and skips a run only one borewell has', () => {
     const a = familyRuns([L(0, 40, 'clay'), L(40, 80, 'medium_sand'), L(80, 100, 'clay'), L(100, 150, 'coarse_sand')]);
     const b = familyRuns([L(0, 35, 'clay'), L(35, 90, 'fine_sand'), L(90, 160, 'gravel')]);

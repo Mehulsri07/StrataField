@@ -36,8 +36,8 @@ export interface LayerFacts {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-export function familyOf(layer: Pick<StrataLayer, 'materialId'>): LithologyFamily | null {
-  return DEFAULT_MATERIALS.find(m => m.id === layer.materialId)?.lithologyFamily ?? null;
+export function familyOf(layer: Pick<StrataLayer, 'materialId' | 'lithologyFamily'>): LithologyFamily | null {
+  return layer.lithologyFamily ?? DEFAULT_MATERIALS.find(m => m.id === layer.materialId)?.lithologyFamily ?? null;
 }
 
 export function describeLayer(

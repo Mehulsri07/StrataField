@@ -23,7 +23,7 @@ export function toLayers(rows: LayerRow[], materials: Material[]): StrataLayer[]
     return {
       id: r.key, borewellId: "draft", startDepth: parseNumber(r.start) ?? NaN, endDepth: parseNumber(r.end) ?? NaN,
       material: m?.name ?? "", materialId: m?.id ?? null, color: m?.color ?? "#9AA4AD", pattern: m?.pattern ?? "solid",
-      remarks: r.remarks, waterBearing: r.waterBearing,
+      remarks: r.remarks, waterBearing: r.waterBearing, lithologyFamily: m?.lithologyFamily,
     };
   });
 }

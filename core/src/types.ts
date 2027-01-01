@@ -111,6 +111,8 @@ export interface StrataLayer {
   pattern: string;          // pattern name (e.g. "dots", "lines", "solid")
   remarks: string;
   waterBearing: boolean;
+  /** The group of its soil type, which the user can choose in Settings. Read only. */
+  lithologyFamily?: LithologyFamily | null;
 }
 
 export type PipeType = 'plain' | 'slotted';

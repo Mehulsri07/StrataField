@@ -352,6 +352,22 @@ try {
     return notes;`);
   check("The layer editor saves the last change when the screen is left straight away", leftEarly === "left early", leftEarly);
 
+  // A change that cannot be saved yet (a depth missing) is still there after leaving and coming back.
+  const unfinished = await page(`
+    const to = () => document.querySelector('[aria-label="Layer 1 to"]');
+    location.hash = '#/borewell/${manual.bwid}/layers'; await __t.until(to, 10000); await __t.wait(500);
+    const before = to().value;
+    __t.type(document.querySelector('[aria-label="Layer 1 notes"]'), 'not finished'); __t.type(to(), ''); await __t.wait(300);
+    location.hash = '#/borewells'; await __t.wait(500);
+    const said = __t.text().includes('are not saved') || [...document.querySelectorAll('[data-sonner-toast]')].some(t => /are not saved/.test(t.innerText));
+    location.hash = '#/borewell/${manual.bwid}/layers'; await __t.until(to, 10000); await __t.wait(500);
+    const back = [document.querySelector('[aria-label="Layer 1 notes"]').value, to().value];
+    __t.type(to(), before); await __t.wait(2500);
+    const l = (await __t.invoke('borewell_get', { id: '${manual.bwid}' })).strata[0];
+    return { said, back, saved: l.remarks, same: String(l.endDepth) === before };`);
+  check("Layer changes that cannot be saved yet are kept when the screen is left, and it says so",
+    unfinished.said && unfinished.back.join('|') === 'not finished|' && unfinished.saved === 'not finished' && unfinished.same, JSON.stringify(unfinished));
+
   // ── Photos, files, water readings ──────────────────────────────────────
   const attached = await page(`
     window.__STRATA_TEST_CHOOSE__ = (title) => /photo/i.test(title) ? ['${f.photo}'] : ['${f.pdf}'];
