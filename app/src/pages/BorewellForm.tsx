@@ -103,6 +103,10 @@ const newField = (): FieldPart | undefined =>
 
 const emptyDraft = (): Draft => ({ form: emptyForm(), layers: [], pipes: [], photos: [], files: [], field: newField() });
 
+/** Nothing typed or added yet, so there is nothing to pick up later. */
+const isBlank = (d: Draft) => JSON.stringify(d.form) === JSON.stringify(emptyForm())
+  && [d.layers, d.pipes, d.photos, d.files, d.field?.photos ?? []].every((all) => all.length === 0);
+
 /** The draft as kept in localStorage: photos taken on the phone are kept apart (see draftPhotos). */
 const draftJson = (d: Draft) => JSON.stringify(d.field ? { ...d, field: { ...d.field, photos: [] } } : d);
 
@@ -327,12 +331,12 @@ export function BorewellForm({ mode }: { mode: "new" | "edit" | "field" }) {
         const changed = draftJson(draft) !== draftJson(record.draft) || draft.field?.photos !== record.draft.field?.photos;
         safeSet(phoneKey, changed ? draftJson(draft) : null);
       }
-    } else if (!editing) safeSet(DRAFT_KEY, draftJson(draft));
+    } else if (!editing) safeSet(DRAFT_KEY, isBlank(draft) && (!isPhone || photosReady) ? null : draftJson(draft));
     else if (original) {
       const changed = JSON.stringify(draft.form) !== JSON.stringify(fromBorewell(original));
       safeSet(editDraftKey(original.id), changed ? JSON.stringify({ updatedAt: original.updatedAt, form: draft.form }) : null);
     }
-  }, [mode, editing, draft, original, record, phoneKey]);
+  }, [mode, editing, draft, original, record, phoneKey, photosReady]);
 
   const mats = useMemo(() => materials.data ?? [], [materials.data]);
   if (!draft) return <Page><p className="text-muted-foreground">Loading…</p></Page>;
@@ -725,8 +729,9 @@ function LocationStep({ form: f, set, err, onPhotoUsed, addsPhoto, others, accur
           {isPhone
             ? <WayButton primary icon={<LocateFixed />} title={accuracyM != null ? text.phone.positionAgain : text.phone.position} body={text.phone.positionHint} onClick={fromGps} busy={busy === "position"} />
             : <WayButton icon={<ImagePlus />} title="Use a photo's GPS" body="Most accurate" onClick={fromPhoto} busy={busy === "photo"} disabled={isPreview} />}
-          <WayButton icon={<Search />} title="Search for the address" body="Approximate, needs internet" onClick={() => setPicking([f.address, f.area, f.city].filter(Boolean).join(", "))} disabled={!(f.area || f.address)} />
-          {isPhone && <WayButton icon={<MapPin />} title="Pick on the map" body="Search for a place, then click the spot" onClick={() => setPicking("")} />}
+          <WayButton icon={<Search />} title="Search for the address" body={f.area || f.address ? "Approximate, needs internet" : "Type the area or street first"}
+            onClick={() => (f.area || f.address ? setPicking([f.address, f.area, f.city].filter(Boolean).join(", ")) : document.getElementById("f-area")?.focus())} />
+          {isPhone && <WayButton icon={<MapPin />} title="Pick on the map" body="Search for a place, then pick the spot" onClick={() => setPicking("")} />}
         </div>
         {!isPhone && <>
           <p className="-mb-2.5 text-base">Or zoom in on the map and click the spot.</p>
@@ -913,6 +918,7 @@ function CheckStep({ form: f, input, accuracyM, layers, pipes, draft, editing, i
   const section = (title: string, step: StepId, children: React.ReactNode) => (
     <Panel title={title} actions={onEdit && <Button variant="link" className="px-1 underline" onClick={() => onEdit(step)}>Change</Button>}><dl className="-mt-4 divide-y divide-border">{children}</dl></Panel>
   );
+  const inch = (v: number | null | undefined) => (v == null ? "—" : `${v}"`);
   const ft = (v: number | null | undefined) => (v == null ? null : <span className="num">{v} ft</span>);
 
   return (
@@ -946,7 +952,7 @@ function CheckStep({ form: f, input, accuracyM, layers, pipes, draft, editing, i
         {section("Drilling & water", "drilling", <>
           {row("Total depth", ft(input.totalDepth))}
           {row("Water level", ft(input.waterLevel))}
-          {row("Hole / pipe size", (input.boreDia != null || input.pipeDia != null) && <span className="num">{input.boreDia ?? "—"}" / {input.pipeDia ?? "—"}"</span>)}
+          {row("Hole / pipe size", (input.boreDia != null || input.pipeDia != null) && <span className="num">{inch(input.boreDia)} / {inch(input.pipeDia)}</span>)}
           {row("Drilling method", METHODS.find((m) => m.value === f.drillingMethod)?.label)}
           {f.tubewellType !== "rainwater" && <>
             {row("Pump", pumpText(input))}

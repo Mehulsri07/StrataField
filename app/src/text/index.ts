@@ -197,7 +197,7 @@ export const text = {
     borewells: {
       title: "Borewells",
       search: "Owner, area or ID",
-      phoneEmpty: "No borewells on this phone yet. They arrive from the computer.",
+      phoneEmpty: "No borewells from the computer yet. Sync in More to bring them here.",
       noMatch: "No borewells match this search.",
       depths: (depth: number | null, water: number | null) => `${depth ?? "—"} ft deep · water ${water ?? "—"} ft`,
     },

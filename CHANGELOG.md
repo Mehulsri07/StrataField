@@ -24,6 +24,11 @@ for a version is copied into its GitHub release notes, so write it for the peopl
 - **Phone: Save is on every step when you reopen a borewell that is not sent yet**, not only the last.
 - **Phone: the map for picking a spot fills the screen**, also while the keyboard is open. After
   searching for a place and choosing the spot there, an empty Area is filled in with its name.
+- **Phone: the list counts borewells not sent yet.** It said “0 borewells” above one recorded there.
+- **New borewell: “Search for the address” says what it needs.** It was greyed out without a reason.
+  Now it asks for the area or street, and takes you to the box.
+- **New borewell: “Picking up where you left off” is shown only when something was typed**, and an
+  empty pipe size is shown as a dash without an inch mark.
 - **Phone: you can see the box you are typing in.** The Next button and the menu covered it while
   the keyboard was open.
 - **Phone: the Back button goes one step back in New borewell**, and closes an open list or the map

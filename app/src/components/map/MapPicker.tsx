@@ -64,12 +64,12 @@ function PlaceSearch({ initial, tries, onChoose }: { initial: string; tries?: st
       for (const t of tries) {
         const found = await api.searchPlaces(t).then((all) => all.filter((p) => placeFits(t, p)), () => null);
         if (stale) return;
-        if (found === null) { chosen.current = t; setQuery(t); setStatus("Searching for a place needs an internet connection. You can still click the spot on the map."); return; }
+        if (found === null) { chosen.current = t; setQuery(t); setStatus("Searching for a place needs an internet connection. You can still pick the spot on the map."); return; }
         if (found.length) { chosen.current = t; setQuery(t); setPlaces(found); setActive(0); setStatus(null); return; }
       }
       chosen.current = tries[0];
       setQuery(tries[0]);
-      setStatus("Nothing on the map matches this address. Try a colony or road name, or click the spot on the map.");
+      setStatus("Nothing on the map matches this address. Try a colony or road name, or pick the spot on the map.");
     })();
     return () => { stale = true; };
     // Once per opening of the map: the picker is opened afresh for each borewell.
@@ -84,7 +84,7 @@ function PlaceSearch({ initial, tries, onChoose }: { initial: string; tries?: st
     const timer = setTimeout(() => {
       setStatus("Searching…");
       api.searchPlaces(q).then(
-        (found) => { if (!stale) { setPlaces(found); setActive(0); setStatus(found.length ? null : "No place found. Try the colony or area name, or click the spot on the map."); } },
+        (found) => { if (!stale) { setPlaces(found); setActive(0); setStatus(found.length ? null : "No place found. Try the colony or area name, or pick the spot on the map."); } },
         (e) => { if (!stale) { setPlaces([]); setStatus(String(e)); } },
       );
     }, 250);
@@ -213,14 +213,14 @@ export function MapPicker({ open, initial, onClose, onPick, ...map }: Omit<PickM
       <DialogContent initialFocus={isPhone ? false : undefined} className={isPhone ? "top-0 left-0 h-full max-w-none translate-x-0 translate-y-0 flex flex-col gap-3 rounded-none pt-[calc(env(safe-area-inset-top)+0.75rem)] [[data-keyboard]_&>[data-slot=dialog-close]]:hidden" : "sm:max-w-4xl"}>
         <DialogHeader className="[[data-keyboard]_&]:hidden">
           <DialogTitle>Pick the borewell on the map</DialogTitle>
-          <DialogDescription>Search for a place to go there, then zoom in and click exactly where the borewell is. Click again to move it.</DialogDescription>
+          <DialogDescription>Search for a place to go there, then zoom in and pick the exact spot of the borewell. Pick another to move it.</DialogDescription>
         </DialogHeader>
         <div className={cn("relative overflow-hidden rounded-md border border-border", isPhone ? "min-h-0 flex-1" : "h-[60vh] min-h-[360px]")}>
           {open && <PickMap initial={initial} point={point} onPoint={choose} {...map} />}
         </div>
         <DialogFooter className={isPhone ? "rounded-none pb-[max(env(safe-area-inset-bottom),1rem)] [[data-keyboard]_&]:hidden" : undefined}>
           <span className="num mr-auto self-center text-sm text-muted-foreground">
-            {point ? `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}${point.found ? " · approximate, click the exact spot" : ""}` : "No point chosen yet"}
+            {point ? `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}${point.found ? " · approximate, pick the exact spot" : ""}` : "No point chosen yet"}
           </span>
           <Button variant="outline" onClick={onClose}>{text.actions.cancel}</Button>
           <Button disabled={!point} onClick={() => point && onPick(point)}>Use this location</Button>
