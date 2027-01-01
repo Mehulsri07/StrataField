@@ -17,11 +17,13 @@ export type LithologyClass =
   | 'KANKAR'         // "Kankar" — calcium carbonate nodules
   | 'CLAY_KANKAR'    // "Kanker clay" — clay with kankar nodules
   | 'SANDY_KANKAR'
+  | 'SANDY_CLAY_KANKAR' // sand + clay + kankar together ("S+C+K")
   // SAND family
   | 'FINE_SAND'      // "Sand (Fine)"
   | 'MEDIUM_SAND'    // "Sand" (default)
   | 'COARSE_SAND'
   | 'YELLOW_SAND'    // "Sand (Y)" — oxidized, paleochannel indicator
+  | 'YELLOW_FINE_SAND' // "S(F+Y)" — fine and yellow
   | 'GRAVEL'
   | 'SANDY_GRAVEL'
   // ROCK family
